@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../widgets/common.dart';
+import '../data/chat_safety.dart';
+import 'project_workspace_screen.dart';
 
 class _Conversation {
   _Conversation({
@@ -25,7 +28,8 @@ class _ChatMessage {
 }
 
 class MessagesPage extends StatefulWidget {
-  const MessagesPage({super.key});
+  const MessagesPage({super.key, this.onWorkspace});
+  final VoidCallback? onWorkspace;
 
   @override
   State<MessagesPage> createState() => _MessagesPageState();
@@ -61,8 +65,10 @@ class _MessagesPageState extends State<MessagesPage> {
       lastActive: '1h',
       messages: [
         const _ChatMessage('Thanks for sharing the brief.', mine: false),
-        const _ChatMessage('Of course! Let me know what you think.',
-            mine: true),
+        const _ChatMessage(
+          'Of course! Let me know what you think.',
+          mine: true,
+        ),
       ],
     ),
     _Conversation(
@@ -77,6 +83,49 @@ class _MessagesPageState extends State<MessagesPage> {
   int _selectedIndex = 0;
   bool _showThreadOnSmallScreen = false;
 
+  // The local preview stores only alert categories, not flagged contact data.
+  final _alerts = <int, Set<ChatSafetyReason>>{};
+  void _flag(ChatSafetyReason reason) {
+    setState(() => (_alerts[_selectedIndex] ??= {}).add(reason));
+  }
+
+  Future<void> _reportConversation() async {
+    final selected = _selectedIndex;
+    final report = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const AppText('Report conversation'),
+        content: const AppText(
+          'Report a suspected violation, harassment, payment issue, or project dispute. In the live service, authorized Support staff may review relevant messages only after receiving the report. This preview does not send messages or reports to staff.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const AppText('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const AppText('Report'),
+          ),
+        ],
+      ),
+    );
+    if (report == true && mounted) {
+      setState(
+        () => (_alerts[selected] ??= {}).add(ChatSafetyReason.userReport),
+      );
+      ScaffoldMessenger.of(context)
+        ..removeCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: AppText(
+              'Report alert created locally. No report was sent to Support in this preview.',
+            ),
+          ),
+        );
+    }
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -88,10 +137,22 @@ class _MessagesPageState extends State<MessagesPage> {
   void _sendMessage() {
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
+    final reason = checkChatMessage(text);
+    if (reason != null) {
+      _flag(reason);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: AppText(
+            'Message blocked. Remove external contact or bank/payment details and use Workfolio’s approved forms. A local safety alert was generated.',
+          ),
+        ),
+      );
+      return;
+    }
     setState(() {
-      _conversations[_selectedIndex]
-          .messages
-          .add(_ChatMessage(text, mine: true));
+      _conversations[_selectedIndex].messages.add(
+        _ChatMessage(text, mine: true),
+      );
       _messageController.clear();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -116,90 +177,144 @@ class _MessagesPageState extends State<MessagesPage> {
         : Colors.white.withValues(alpha: .25);
 
     return PageFrame(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        AppText('Messages',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppText(
+            'Messages',
             style: TextStyle(
-                fontSize: 28,
-                color: dark ? canvas : navy,
-                fontWeight: FontWeight.w800,
-                fontFamily: displayFont,
-                fontFamilyFallback: const ['Roboto', 'Arial'])),
-        const SizedBox(height: 6),
-        AppText('Pick up where your next great collaboration starts.',
-            style: TextStyle(color: dark ? orange : Colors.black54)),
-        const SizedBox(height: 18),
-        SizedBox(
-          height: 490,
-          child: LayoutBuilder(builder: (context, constraints) {
-            final compact = constraints.maxWidth < 620;
-            final showList = !compact || !_showThreadOnSmallScreen;
-            return GlassSurface(
-              radius: 18,
-              child: Row(children: [
-                if (showList)
-                  SizedBox(
-                    width: compact ? constraints.maxWidth : 280,
-                    child: Column(children: [
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            prefixIcon: const Icon(Icons.search),
-                            hintText: appString(context, 'Search messages'),
-                            border: const OutlineInputBorder(
-                                borderSide: BorderSide.none),
-                            filled: true,
-                            fillColor: field,
+              fontSize: 28,
+              color: dark ? canvas : navy,
+              fontWeight: FontWeight.w800,
+              fontFamily: displayFont,
+              fontFamilyFallback: const ['Roboto', 'Arial'],
+            ),
+          ),
+          const SizedBox(height: 6),
+          AppText(
+            'Pick up where your next great collaboration starts.',
+            style: TextStyle(color: dark ? orange : Colors.black54),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => showOfferDraft(
+                  context,
+                  _conversations[_selectedIndex].name,
+                ),
+                icon: const Icon(Icons.description_outlined),
+                label: const AppText('Official offer draft'),
+              ),
+              if (widget.onWorkspace != null)
+                OutlinedButton.icon(
+                  onPressed: widget.onWorkspace,
+                  icon: const Icon(Icons.work_outline),
+                  label: const AppText('Project workspace'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 490,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 620;
+                final showList = !compact || !_showThreadOnSmallScreen;
+                return GlassSurface(
+                  radius: 18,
+                  child: Row(
+                    children: [
+                      if (showList)
+                        SizedBox(
+                          width: compact ? constraints.maxWidth : 280,
+                          child: Column(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: TextField(
+                                  controller: _searchController,
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: InputDecoration(
+                                    prefixIcon: const Icon(Icons.search),
+                                    hintText: appString(
+                                      context,
+                                      'Search messages',
+                                    ),
+                                    border: const OutlineInputBorder(
+                                      borderSide: BorderSide.none,
+                                    ),
+                                    filled: true,
+                                    fillColor: field,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: ListView(
+                                  padding: EdgeInsets.zero,
+                                  children: [
+                                    for (
+                                      var i = 0;
+                                      i < _conversations.length;
+                                      i++
+                                    )
+                                      if (_conversations[i].name
+                                          .toLowerCase()
+                                          .contains(
+                                            _searchController.text
+                                                .trim()
+                                                .toLowerCase(),
+                                          ))
+                                        _ConversationTile(
+                                          conversation: _conversations[i],
+                                          selected: i == _selectedIndex,
+                                          dark: dark,
+                                          onTap: () => setState(() {
+                                            _selectedIndex = i;
+                                            _showThreadOnSmallScreen = true;
+                                          }),
+                                        ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      Expanded(
-                        child: ListView(
-                          padding: EdgeInsets.zero,
-                          children: [
-                            for (var i = 0; i < _conversations.length; i++)
-                              if (_conversations[i].name.toLowerCase().contains(
-                                  _searchController.text.trim().toLowerCase()))
-                                _ConversationTile(
-                                  conversation: _conversations[i],
-                                  selected: i == _selectedIndex,
-                                  dark: dark,
-                                  onTap: () => setState(() {
-                                    _selectedIndex = i;
-                                    _showThreadOnSmallScreen = true;
-                                  }),
-                                ),
-                          ],
+                      if (!compact)
+                        VerticalDivider(
+                          width: 1,
+                          color: dark ? Colors.white24 : null,
                         ),
-                      ),
-                    ]),
+                      if (!compact || _showThreadOnSmallScreen)
+                        Expanded(
+                          child: _ChatThread(
+                            key: ValueKey(_selectedIndex),
+                            conversation: _conversations[_selectedIndex],
+                            dark: dark,
+                            panel: panel,
+                            field: field,
+                            controller: _messageController,
+                            scrollController: _messagesScrollController,
+                            showBack: compact,
+                            onBack: () => setState(
+                              () => _showThreadOnSmallScreen = false,
+                            ),
+                            onSend: _sendMessage,
+                            onReport: _reportConversation,
+                            hasAlert:
+                                _alerts[_selectedIndex]?.isNotEmpty ?? false,
+                          ),
+                        ),
+                    ],
                   ),
-                if (!compact)
-                  VerticalDivider(
-                      width: 1, color: dark ? Colors.white24 : null),
-                if (!compact || _showThreadOnSmallScreen)
-                  Expanded(
-                    child: _ChatThread(
-                      key: ValueKey(_selectedIndex),
-                      conversation: _conversations[_selectedIndex],
-                      dark: dark,
-                      panel: panel,
-                      field: field,
-                      controller: _messageController,
-                      scrollController: _messagesScrollController,
-                      showBack: compact,
-                      onBack: () =>
-                          setState(() => _showThreadOnSmallScreen = false),
-                      onSend: _sendMessage,
-                    ),
-                  ),
-              ]),
-            );
-          }),
-        ),
-      ]),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -219,30 +334,36 @@ class _ConversationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Colors.transparent,
-        child: ListTile(
-          onTap: onTap,
-          selected: selected,
-          selectedTileColor: dark
-              ? Colors.white.withValues(alpha: .08)
-              : navy.withValues(alpha: .07),
-          tileColor: Colors.transparent,
-          leading: Avatar(initials: conversation.initials, size: 42),
-          title: Text(conversation.name,
-              style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  fontFamily: displayFont,
-                  fontFamilyFallback: ['Roboto', 'Arial'])),
-          subtitle: AppText(conversation.preview,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11)),
-          trailing: AppText(conversation.lastActive,
-              style: TextStyle(
-                  fontSize: 10, color: dark ? orange : Colors.black45)),
+    color: Colors.transparent,
+    child: ListTile(
+      onTap: onTap,
+      selected: selected,
+      selectedTileColor: dark
+          ? Colors.white.withValues(alpha: .08)
+          : navy.withValues(alpha: .07),
+      tileColor: Colors.transparent,
+      leading: Avatar(initials: conversation.initials, size: 42),
+      title: Text(
+        conversation.name,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.bold,
+          fontFamily: displayFont,
+          fontFamilyFallback: ['Roboto', 'Arial'],
         ),
-      );
+      ),
+      subtitle: AppText(
+        conversation.preview,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 11),
+      ),
+      trailing: AppText(
+        conversation.lastActive,
+        style: TextStyle(fontSize: 10, color: dark ? orange : Colors.black45),
+      ),
+    ),
+  );
 }
 
 class _ChatThread extends StatelessWidget {
@@ -257,6 +378,8 @@ class _ChatThread extends StatelessWidget {
     required this.showBack,
     required this.onBack,
     required this.onSend,
+    required this.onReport,
+    required this.hasAlert,
   });
 
   final _Conversation conversation;
@@ -268,48 +391,85 @@ class _ChatThread extends StatelessWidget {
   final bool showBack;
   final VoidCallback onBack;
   final VoidCallback onSend;
+  final VoidCallback onReport;
+  final bool hasAlert;
 
   @override
-  Widget build(BuildContext context) => Column(children: [
-        ListTile(
-          leading: showBack
-              ? IconButton(
-                  onPressed: onBack,
-                  icon: Icon(Icons.arrow_back, color: dark ? sky : navy),
-                )
-              : Avatar(initials: conversation.initials, size: 42),
-          title: Text(conversation.name,
-              style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontFamily: displayFont,
-                  fontFamilyFallback: const ['Roboto', 'Arial'],
-                  color: dark ? canvas : navy)),
-          subtitle: AppText('Typically replies within a few hours',
-              style: TextStyle(color: dark ? orange : null)),
-        ),
-        Divider(height: 1, color: dark ? Colors.white24 : null),
-        Expanded(
-          child: ListView.builder(
-            controller: scrollController,
-            padding: const EdgeInsets.all(18),
-            itemCount: conversation.messages.length,
-            itemBuilder: (context, index) {
-              final message = conversation.messages[index];
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 13),
-                child: Align(
-                  alignment: message.mine
-                      ? Alignment.centerRight
-                      : Alignment.centerLeft,
-                  child: Bubble(message.text, message.mine),
-                ),
-              );
-            },
+  Widget build(BuildContext context) => Column(
+    children: [
+      ListTile(
+        leading: showBack
+            ? IconButton(
+                onPressed: onBack,
+                icon: Icon(Icons.arrow_back, color: dark ? sky : navy),
+              )
+            : Avatar(initials: conversation.initials, size: 42),
+        title: Text(
+          conversation.name,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontFamily: displayFont,
+            fontFamilyFallback: const ['Roboto', 'Arial'],
+            color: dark ? canvas : navy,
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.all(13),
-          child: Row(children: [
+        trailing: IconButton(
+          onPressed: onReport,
+          tooltip: 'Report conversation',
+          icon: const Icon(Icons.flag_outlined),
+        ),
+        subtitle: AppText(
+          'Typically replies within a few hours',
+          style: TextStyle(color: dark ? orange : null),
+        ),
+      ),
+      Divider(height: 1, color: dark ? Colors.white24 : null),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: Row(
+          children: [
+            Icon(
+              hasAlert ? Icons.warning_amber_rounded : Icons.lock_outline,
+              color: hasAlert ? orange : (dark ? sky : navy),
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: AppText(
+                hasAlert
+                    ? 'Safety alert recorded in this preview. No staff access is enabled.'
+                    : 'Keep chats private: do not share contact, phone or bank details.',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: hasAlert ? orange : null),
+              ),
+            ),
+          ],
+        ),
+      ),
+      Expanded(
+        child: ListView.builder(
+          controller: scrollController,
+          padding: const EdgeInsets.all(18),
+          itemCount: conversation.messages.length,
+          itemBuilder: (context, index) {
+            final message = conversation.messages[index];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 13),
+              child: Align(
+                alignment: message.mine
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
+                child: Bubble(message.text, message.mine),
+              ),
+            );
+          },
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.all(13),
+        child: Row(
+          children: [
             Expanded(
               child: TextField(
                 controller: controller,
@@ -320,8 +480,9 @@ class _ChatThread extends StatelessWidget {
                   filled: true,
                   fillColor: field,
                   border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: BorderSide.none),
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide.none,
+                  ),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 17),
                 ),
               ),
@@ -332,13 +493,15 @@ class _ChatThread extends StatelessWidget {
               tooltip: appString(context, 'Send message'),
               icon: const Icon(Icons.send_rounded),
               style: IconButton.styleFrom(
-                  backgroundColor: dark ? sky : navy,
-                  foregroundColor:
-                      dark ? const Color(0xff101722) : Colors.white),
+                backgroundColor: dark ? sky : navy,
+                foregroundColor: dark ? const Color(0xff101722) : Colors.white,
+              ),
             ),
-          ]),
+          ],
         ),
-      ]);
+      ),
+    ],
+  );
 }
 
 class Bubble extends StatelessWidget {
@@ -357,8 +520,10 @@ class Bubble extends StatelessWidget {
             : (mine ? const Color(0xffedf3fa) : const Color(0xfff5f6f8)),
         borderRadius: BorderRadius.circular(15),
       ),
-      child: AppText(text,
-          style: TextStyle(height: 1.45, color: dark ? canvas : ink)),
+      child: AppText(
+        text,
+        style: TextStyle(height: 1.45, color: dark ? canvas : ink),
+      ),
     );
   }
 }

@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+
 import '../data/account_store.dart';
-import '../data/verification_document_picker.dart';
+import '../data/login_dance_audio.dart';
+import 'complete_profile_screen.dart';
 import '../widgets/common.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -11,10 +12,12 @@ class LoginScreen extends StatefulWidget {
     super.key,
     required this.onAuthenticated,
     this.isDark = false,
+    this.danceAudio,
   });
 
   final VoidCallback onAuthenticated;
   final bool isDark;
+  final DanceAudio? danceAudio;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -26,26 +29,22 @@ class _LoginScreenState extends State<LoginScreen>
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _companyName = TextEditingController();
-  final _companyRegistration = TextEditingController();
+  final _confirmPassword = TextEditingController();
   final _emailFocus = FocusNode();
   final _passwordFocus = FocusNode();
+  final _shapePointers = <int>{};
+  late final DanceAudio _danceAudio = widget.danceAudio ?? createDanceAudio();
   bool _creatingAccount = false;
   bool _hidePassword = true;
   bool _rememberMe = true;
   bool _passwordRejected = false;
-  String _accountType = 'Freelancer';
-  String _hirerOptions = 'Freelance projects';
-  final Set<String> _freelancerCategories = {};
-  final List<String> _verificationFiles = [];
-  String? _signupError;
   late final AnimationController _shapeMotion = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 10200),
   )..forward();
   late final AnimationController _danceMotion = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: const Duration(milliseconds: 4000),
   );
 
   @override
@@ -60,11 +59,11 @@ class _LoginScreenState extends State<LoginScreen>
     _name.dispose();
     _email.dispose();
     _password.dispose();
-    _companyName.dispose();
-    _companyRegistration.dispose();
+    _confirmPassword.dispose();
     _emailFocus.dispose();
     _passwordFocus.dispose();
     _shapeMotion.dispose();
+    _danceAudio.dispose();
     _danceMotion.dispose();
     super.dispose();
   }
@@ -76,7 +75,9 @@ class _LoginScreenState extends State<LoginScreen>
       backgroundColor: Colors.transparent,
       body: Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => _stopDance(),
+        onPointerDown: (event) {
+          if (!_shapePointers.remove(event.pointer)) _stopDance();
+        },
         child: Stack(
           children: [
             Positioned.fill(child: AmbientBackground(isDark: widget.isDark)),
@@ -221,17 +222,31 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  Widget _animatedCharacter(int index) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: _startDance,
+  Widget _danceTarget({Key? key, required Widget child}) => Listener(
+    onPointerDown: (event) => _shapePointers.add(event.pointer),
+    child: GestureDetector(
+      key: key,
+      behavior: HitTestBehavior.opaque,
+      onTap: _startDance,
+      child: child,
+    ),
+  );
+
+  Widget _animatedCharacter(int index) => _danceTarget(
+    key: ValueKey('login-dance-character-$index'),
     child: AnimatedBuilder(
       animation: Listenable.merge([_shapeMotion, _danceMotion]),
       builder: (context, _) {
         final time = _shapeMotion.value * 10.2;
         final dance = _danceMotion.value;
-        final danceBeat =
-            math.sin(dance * math.pi * 4 + index * .65) *
-            math.sin(dance * math.pi);
+        final danceBeat = _danceMotion.isAnimating
+            ? math.sin(dance * math.pi * 8 + index * .65)
+            : 0.0;
+        final hop = _danceMotion.isAnimating
+            ? math
+                  .pow(math.sin(dance * math.pi * 8 + index * .65), 2)
+                  .toDouble()
+            : 0.0;
         const times = <double>[0, .68, 2.85, 3.45, 4.35, 5.1, 7.8, 10.2];
         const starts = <Offset>[
           Offset(-160, 80),
@@ -292,7 +307,7 @@ class _LoginScreenState extends State<LoginScreen>
           Size(96, 178),
         ][index];
         final fill = const [
-          Color(0xff927ad3),
+          Color(0xff74b4da),
           navy,
           orange,
           Color(0xfff5bc46),
@@ -310,7 +325,7 @@ class _LoginScreenState extends State<LoginScreen>
             ? 0.0
             : (lookAtForm ? 1.0 : 0.0);
         return Transform.translate(
-          offset: Offset(x, y + danceBeat * 7),
+          offset: Offset(x + danceBeat * 10, y - hop * 13),
           child: AnimatedRotation(
             turns: reactionTurn / 360,
             duration: const Duration(milliseconds: 280),
@@ -344,7 +359,13 @@ class _LoginScreenState extends State<LoginScreen>
                     const SizedBox(height: 10),
                     AnimatedOpacity(
                       duration: const Duration(milliseconds: 220),
-                      opacity: happy || passwordRevealed || sad ? 1 : 0,
+                      opacity:
+                          happy ||
+                              passwordRevealed ||
+                              sad ||
+                              _danceMotion.isAnimating
+                          ? 1
+                          : 0,
                       child: CustomPaint(
                         size: const Size(28, 12),
                         painter: sad
@@ -470,176 +491,6 @@ class _LoginScreenState extends State<LoginScreen>
                   : null,
             ),
             const SizedBox(height: 16),
-            _label('Account type'),
-            const SizedBox(height: 7),
-            DropdownButtonFormField<String>(
-              initialValue: _accountType,
-              decoration: _input(
-                context,
-                'Choose account type',
-                Icons.work_outline,
-              ),
-              items: const ['Hirer', 'Freelancer', 'Company']
-                  .map(
-                    (type) =>
-                        DropdownMenuItem(value: type, child: AppText(type)),
-                  )
-                  .toList(),
-              onChanged: (type) {
-                if (type != null) {
-                  setState(() {
-                    _accountType = type;
-                    _signupError = null;
-                  });
-                }
-              },
-            ),
-            const SizedBox(height: 16),
-            if (_accountType == 'Freelancer') ...[
-              _label('Freelance categories · choose up to 6'),
-              const SizedBox(height: 7),
-              Wrap(
-                spacing: 7,
-                runSpacing: 2,
-                children:
-                    [
-                      'Designer',
-                      'Marketer',
-                      'Developer',
-                      'Writer',
-                      'Photographer',
-                      'Illustrator',
-                      'Video editor',
-                      'Animator',
-                      'Product manager',
-                      'UX researcher',
-                    ].map((category) {
-                      final selected = _freelancerCategories.contains(category);
-                      return FilterChip(
-                        label: AppText(category),
-                        selected: selected,
-                        onSelected: (value) {
-                          setState(() {
-                            if (value && _freelancerCategories.length < 6) {
-                              _freelancerCategories.add(category);
-                            } else if (!value) {
-                              _freelancerCategories.remove(category);
-                            } else {
-                              _signupError =
-                                  'You can choose up to 6 categories.';
-                            }
-                          });
-                        },
-                      );
-                    }).toList(),
-              ),
-              const SizedBox(height: 14),
-            ],
-            if (_accountType == 'Hirer') ...[
-              _label('What are you hiring for?'),
-              const SizedBox(height: 7),
-              DropdownButtonFormField<String>(
-                initialValue: _hirerOptions,
-                decoration: _input(
-                  context,
-                  'Select hiring need',
-                  Icons.groups_outlined,
-                ),
-                items: const ['Freelance projects', 'Full-time roles', 'Both']
-                    .map(
-                      (option) => DropdownMenuItem(
-                        value: option,
-                        child: AppText(option),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) setState(() => _hirerOptions = value);
-                },
-              ),
-              const SizedBox(height: 14),
-            ],
-            if (_accountType == 'Company') ...[
-              _label('Legal company name'),
-              const SizedBox(height: 7),
-              TextFormField(
-                controller: _companyName,
-                decoration: _input(
-                  context,
-                  'Registered company name',
-                  Icons.business,
-                ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? appString(context, 'Enter your company name')
-                    : null,
-              ),
-              const SizedBox(height: 14),
-              _label('Company registration number'),
-              const SizedBox(height: 7),
-              TextFormField(
-                controller: _companyRegistration,
-                decoration: _input(
-                  context,
-                  'Registration number',
-                  Icons.badge_outlined,
-                ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? appString(context, 'Enter company registration number')
-                    : null,
-              ),
-              const SizedBox(height: 14),
-            ],
-            if (_accountType == 'Company')
-              Wrap(
-                spacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _pickIdentityDocuments,
-                    icon: const Icon(Icons.upload_file_outlined),
-                    label: const AppText('Upload legal documents'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _captureCompanyDocument,
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: const AppText('Scan with camera'),
-                  ),
-                ],
-              ),
-            if (_verificationFiles.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              for (final file in _verificationFiles)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.attach_file, size: 15, color: sky),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          file,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-            AppText(
-              'Documents stay on this device in this demo; secure review is not connected yet.',
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.black.withValues(alpha: .58),
-              ),
-            ),
-            if (_signupError != null) ...[
-              const SizedBox(height: 4),
-              AppText(
-                _signupError!,
-                style: const TextStyle(color: Colors.red, fontSize: 12),
-              ),
-            ],
-            const SizedBox(height: 14),
           ],
           _label('Email address'),
           const SizedBox(height: 7),
@@ -648,7 +499,10 @@ class _LoginScreenState extends State<LoginScreen>
             focusNode: _emailFocus,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) {
+              _stopDance();
+              setState(() {});
+            },
             decoration: _input(
               context,
               'you@example.com',
@@ -694,6 +548,23 @@ class _LoginScreenState extends State<LoginScreen>
                 ? appString(context, 'Use at least 8 characters')
                 : null,
           ),
+          if (_creatingAccount) ...[
+            const SizedBox(height: 16),
+            _label('Confirm password'),
+            const SizedBox(height: 7),
+            TextFormField(
+              controller: _confirmPassword,
+              obscureText: _hidePassword,
+              decoration: _input(
+                context,
+                'Repeat your password',
+                Icons.lock_outline,
+              ),
+              validator: (value) => value != _password.text
+                  ? appString(context, 'Passwords do not match')
+                  : null,
+            ),
+          ],
           const SizedBox(height: 9),
           if (!_creatingAccount)
             Row(
@@ -777,8 +648,9 @@ class _LoginScreenState extends State<LoginScreen>
             ),
           ),
           const SizedBox(height: 22),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               AppText(
                 _creatingAccount
@@ -843,17 +715,16 @@ class _LoginScreenState extends State<LoginScreen>
         ),
       );
 
-  Widget _shape(double size, Color color) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: _startDance,
+  Widget _shape(double size, Color color) => _danceTarget(
     child: AnimatedBuilder(
       animation: Listenable.merge([_shapeMotion, _danceMotion]),
       builder: (context, child) {
         final phase = _shapeMotion.value * math.pi * 2;
         final morph = math.sin(_shapeMotion.value * math.pi);
         final dance = _danceMotion.value;
-        final danceBeat =
-            math.sin(dance * math.pi * 4) * math.sin(dance * math.pi);
+        final danceBeat = _danceMotion.isAnimating
+            ? math.sin(dance * math.pi * 8)
+            : 0.0;
         return Transform.translate(
           offset: Offset(
             math.sin(phase) * 17 + danceBeat * 14,
@@ -881,86 +752,44 @@ class _LoginScreenState extends State<LoginScreen>
   );
 
   void _startDance() {
-    if (mounted) _danceMotion.forward(from: 0);
+    if (!mounted || _danceMotion.isAnimating) return;
+    _danceMotion.repeat();
+    _danceAudio.play();
   }
 
   void _stopDance() {
     if (!_danceMotion.isAnimating && _danceMotion.value == 0) return;
+    _danceAudio.stop();
     _danceMotion.stop();
     _danceMotion.value = 0;
   }
 
-  Future<void> _pickIdentityDocuments() async {
-    final names = await pickVerificationDocuments();
-    if (!mounted || names.isEmpty) return;
-    setState(() {
-      _verificationFiles.addAll(
-        names.where((name) => !_verificationFiles.contains(name)),
-      );
-      _signupError = null;
-    });
-  }
-
-  Future<void> _captureCompanyDocument() async {
-    try {
-      final image = await ImagePicker().pickImage(
-        source: ImageSource.camera,
-        imageQuality: 80,
-      );
-      if (!mounted || image == null) return;
-      setState(() {
-        if (!_verificationFiles.contains(image.name)) {
-          _verificationFiles.add(image.name);
-        }
-        _signupError = null;
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () =>
-              _signupError = 'Camera access is required to capture documents.',
-        );
-      }
-    }
-  }
-
   Future<void> _submit() async {
+    _stopDance();
     final valid = _formKey.currentState?.validate() ?? false;
     final passwordIsTooShort = _password.text.length < 8;
     setState(() => _passwordRejected = !valid && passwordIsTooShort);
     if (!valid) return;
 
     if (_creatingAccount) {
-      if (_accountType == 'Freelancer' && _freelancerCategories.isEmpty) {
-        setState(
-          () => _signupError = 'Choose at least one freelance category.',
-        );
-        return;
-      }
-      if (_accountType == 'Company' && _verificationFiles.isEmpty) {
-        setState(
-          () => _signupError = 'Add company legal documents to continue.',
-        );
-        return;
-      }
-      await AccountStore.instance.register(
-        type: _accountType,
-        fullName: _name.text.trim(),
-        categories: _freelancerCategories.toList(),
-        hirerOptions: _hirerOptions,
-        businessName: _companyName.text.trim(),
-        registrationNumber: _companyRegistration.text.trim(),
-        documents: _verificationFiles,
+      final completed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => CompleteProfileScreen(
+            fullName: _name.text.trim(),
+            email: _email.text.trim(),
+          ),
+        ),
       );
+      if (completed != true) return;
     } else {
       await AccountStore.instance.ensurePendingAccount();
     }
     if (mounted) widget.onAuthenticated();
   }
 
-  void _message(String text) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: AppText(text)));
+  void _message(String text) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: AppText(text)));
 }
 
 class _SmilePainter extends CustomPainter {

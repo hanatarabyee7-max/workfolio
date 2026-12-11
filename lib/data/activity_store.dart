@@ -21,22 +21,22 @@ class ActivityNotification {
   final bool unread;
 
   ActivityNotification copyWith({bool? unread}) => ActivityNotification(
-        id: id,
-        actor: actor,
-        message: message,
-        kind: kind,
-        createdAt: createdAt,
-        unread: unread ?? this.unread,
-      );
+    id: id,
+    actor: actor,
+    message: message,
+    kind: kind,
+    createdAt: createdAt,
+    unread: unread ?? this.unread,
+  );
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'actor': actor,
-        'message': message,
-        'kind': kind,
-        'createdAt': createdAt.toIso8601String(),
-        'unread': unread,
-      };
+    'id': id,
+    'actor': actor,
+    'message': message,
+    'kind': kind,
+    'createdAt': createdAt.toIso8601String(),
+    'unread': unread,
+  };
 
   factory ActivityNotification.fromJson(Map<String, dynamic> json) =>
       ActivityNotification(
@@ -44,7 +44,8 @@ class ActivityNotification {
         actor: json['actor'] as String,
         message: json['message'] as String,
         kind: json['kind'] as String,
-        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
+        createdAt:
+            DateTime.tryParse(json['createdAt'] as String? ?? '') ??
             DateTime.now(),
         unread: json['unread'] as bool? ?? true,
       );
@@ -57,20 +58,27 @@ class ActivityStore {
   static const _notificationsKey = 'activity_notifications_v1';
   static const _followsKey = 'followed_profiles';
 
-  final ValueNotifier<List<ActivityNotification>> notifications =
-      ValueNotifier(const []);
+  final ValueNotifier<List<ActivityNotification>> notifications = ValueNotifier(
+    const [],
+  );
   Set<String> _followedProfiles = {};
+  final ValueNotifier<Set<String>> followedProfiles = ValueNotifier(const {});
 
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
     _followedProfiles = (prefs.getStringList(_followsKey) ?? []).toSet();
+    followedProfiles.value = Set.unmodifiable(_followedProfiles);
     final stored = prefs.getStringList(_notificationsKey);
     if (stored != null) {
-      notifications.value = stored
-          .map((entry) => ActivityNotification.fromJson(
-              jsonDecode(entry) as Map<String, dynamic>))
-          .toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      notifications.value =
+          stored
+              .map(
+                (entry) => ActivityNotification.fromJson(
+                  jsonDecode(entry) as Map<String, dynamic>,
+                ),
+              )
+              .toList()
+            ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return;
     }
 
@@ -118,6 +126,7 @@ class ActivityStore {
       _followedProfiles.remove(profileName);
       remove('follow-$profileName');
     }
+    followedProfiles.value = Set.unmodifiable(_followedProfiles);
     await prefs.setStringList(_followsKey, _followedProfiles.toList());
   }
 
@@ -144,8 +153,9 @@ class ActivityStore {
   }
 
   void remove(String id) {
-    notifications.value =
-        notifications.value.where((item) => item.id != id).toList();
+    notifications.value = notifications.value
+        .where((item) => item.id != id)
+        .toList();
     _persist();
   }
 

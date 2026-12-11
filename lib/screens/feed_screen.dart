@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../data/activity_store.dart';
+import '../data/account_store.dart';
 import '../data/profile_content_store.dart';
 import '../widgets/post_comments.dart';
 import '../widgets/common.dart';
 import '../widgets/post_translation.dart';
+import '../widgets/follow_button.dart';
 
 class FeedPage extends StatefulWidget {
   const FeedPage({
@@ -27,7 +30,9 @@ class FeedPage extends StatefulWidget {
 }
 
 class _FeedPageState extends State<FeedPage> {
-  String? newPost;
+  bool followingOnly = false;
+  bool get _canPost =>
+      widget.canPost && AccountStore.instance.canPublishSocialPosts;
   final Set<String> savedPosts = {};
 
   void showMessage(String message) {
@@ -41,8 +46,8 @@ class _FeedPageState extends State<FeedPage> {
   }
 
   Future<void> createPost() async {
-    if (!widget.canPost) {
-      showMessage('Verification is pending. Posting unlocks after approval.');
+    if (!_canPost) {
+      showMessage(AccountStore.instance.postRestrictionMessage);
       return;
     }
     final result = await showDialog<String>(
@@ -51,114 +56,177 @@ class _FeedPageState extends State<FeedPage> {
     );
 
     if (result != null && mounted) {
-      setState(() => newPost = result);
-      await ProfileContentStore.instance.addPost(result);
-      showMessage('Your post was published!');
+      final published =
+          _canPost && await ProfileContentStore.instance.addPost(result);
+      if (mounted) {
+        showMessage(
+          published
+              ? 'Your post was published!'
+              : AccountStore.instance.postRestrictionMessage,
+        );
+      }
     }
   }
 
   void showImageMessage() {
-    showMessage('Image upload is not connected yet.');
+    showMessage(
+      _canPost
+          ? 'Image upload is not connected yet.'
+          : AccountStore.instance.postRestrictionMessage,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return PageFrame(
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final narrow =
-              box.maxWidth < 900 &&
-              !(widget.foldableOpen && box.maxWidth >= 600);
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        ActivityStore.instance.followedProfiles,
+        AccountStore.instance,
+        ProfileContentStore.instance,
+      ]),
+      builder: (context, _) => PageFrame(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final narrow =
+                box.maxWidth < 900 &&
+                !(widget.foldableOpen && box.maxWidth >= 600);
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AppText(
-                'Friday, October 23, 2026',
-                style: TextStyle(
-                  color: (Theme.of(context).brightness == Brightness.dark
-                      ? orange
-                      : Colors.black45),
-                  fontSize: 13,
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppText(
+                  'Friday, October 23, 2026',
+                  style: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark
+                        ? orange
+                        : Colors.black45),
+                    fontSize: 13,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 7),
-              AppText(
-                'Good morning, Hanna 👋',
-                style: TextStyle(
-                  fontSize: 29,
-                  fontWeight: FontWeight.w800,
-                  fontFamily: displayFont,
-                  fontFamilyFallback: const ['Roboto', 'Arial'],
-                  color: (Theme.of(context).brightness == Brightness.dark
-                      ? canvas
-                      : navy),
+                const SizedBox(height: 7),
+                AppText(
+                  'Good morning, Hanna 👋',
+                  style: TextStyle(
+                    fontSize: 29,
+                    fontWeight: FontWeight.w800,
+                    fontFamily: displayFont,
+                    fontFamilyFallback: const ['Roboto', 'Arial'],
+                    color: (Theme.of(context).brightness == Brightness.dark
+                        ? canvas
+                        : navy),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 22),
-              Flex(
-                direction: narrow ? Axis.vertical : Axis.horizontal,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ExpandedIf(
-                    narrow: narrow,
-                    child: Column(
-                      children: [
-                        Composer(
-                          onCreatePost: createPost,
-                          onImageTap: showImageMessage,
-                        ),
-                        const SizedBox(height: 16),
-                        if (newPost != null) ...[
-                          NewPostCard(
-                            content: newPost!,
-                            onDelete: () {
-                              setState(() => newPost = null);
-                              showMessage('Post deleted');
-                            },
+                const SizedBox(height: 22),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: AppText('Explore')),
+                    ButtonSegment(value: true, label: AppText('Following')),
+                  ],
+                  selected: {followingOnly},
+                  onSelectionChanged: (values) =>
+                      setState(() => followingOnly = values.first),
+                ),
+                const SizedBox(height: 16),
+                Flex(
+                  direction: narrow ? Axis.vertical : Axis.horizontal,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ExpandedIf(
+                      narrow: narrow,
+                      child: Column(
+                        children: [
+                          Composer(
+                            canPost: _canPost,
+                            onCreatePost: createPost,
+                            onImageTap: showImageMessage,
                           ),
                           const SizedBox(height: 16),
+                          if (!followingOnly)
+                            for (final entry
+                                in ProfileContentStore.instance.entries.where(
+                                  (entry) => entry.kind == 'post',
+                                )) ...[
+                              NewPostCard(
+                                postId: entry.id,
+                                postAuthor: entry.author.isEmpty
+                                    ? 'Hanna N.'
+                                    : entry.author,
+                                content: entry.text,
+                                onDelete: () async {
+                                  await ProfileContentStore.instance.deletePost(
+                                    entry.id,
+                                  );
+                                  if (mounted) showMessage('Post deleted');
+                                },
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                          if (followingOnly &&
+                              !ActivityStore.instance.isFollowing(
+                                'Sara Mohamed',
+                              ) &&
+                              !ActivityStore.instance.isFollowing(
+                                'Ahmed Mostafa',
+                              ))
+                            const CardBox(
+                              child: Padding(
+                                padding: EdgeInsets.all(20),
+                                child: AppText(
+                                  'No posts from followed accounts yet. Explore and follow people to see their updates here.',
+                                ),
+                              ),
+                            ),
+                          if (!followingOnly ||
+                              ActivityStore.instance.isFollowing(
+                                'Sara Mohamed',
+                              ))
+                            PostCard(
+                              onJobs: widget.onJobs,
+                              saved: savedPosts.contains('sara'),
+                              onSave: () {
+                                setState(() {
+                                  if (savedPosts.contains('sara')) {
+                                    savedPosts.remove('sara');
+                                  } else {
+                                    savedPosts.add('sara');
+                                  }
+                                });
+                              },
+                              onMessage: showMessage,
+                            ),
+                          const SizedBox(height: 16),
+                          if (!followingOnly ||
+                              ActivityStore.instance.isFollowing(
+                                'Ahmed Mostafa',
+                              ))
+                            ProjectPost(
+                              onHire: widget.onHire,
+                              onMessage: showMessage,
+                            ),
                         ],
-                        PostCard(
-                          onJobs: widget.onJobs,
-                          saved: savedPosts.contains('sara'),
-                          onSave: () {
-                            setState(() {
-                              if (savedPosts.contains('sara')) {
-                                savedPosts.remove('sara');
-                              } else {
-                                savedPosts.add('sara');
-                              }
-                            });
-                          },
-                          onMessage: showMessage,
-                        ),
-                        const SizedBox(height: 16),
-                        ProjectPost(
-                          onHire: widget.onHire,
-                          onMessage: showMessage,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  if (!narrow) const SizedBox(width: 20),
-                  SizedBox(
-                    width: narrow ? double.infinity : 295,
-                    child: Column(
-                      children: [
-                        WelcomeCard(onJobs: widget.onJobs),
-                        const SizedBox(height: 16),
-                        TalentCard(onHire: widget.onHire),
-                        const SizedBox(height: 16),
-                        TrendingCard(onSkillTap: widget.onSkillTap),
-                      ],
+                    if (!narrow) const SizedBox(width: 20),
+                    SizedBox(
+                      width: narrow ? double.infinity : 295,
+                      child: Column(
+                        children: [
+                          if (!followingOnly)
+                            WelcomeCard(onJobs: widget.onJobs),
+                          const SizedBox(height: 16),
+                          if (!followingOnly) TalentCard(onHire: widget.onHire),
+                          const SizedBox(height: 16),
+                          if (!followingOnly)
+                            TrendingCard(onSkillTap: widget.onSkillTap),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -191,80 +259,83 @@ class _CreatePostDialogState extends State<_CreatePostDialog> {
         child: Padding(
           padding: const EdgeInsets.all(22),
           child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AppText(
-              'Create a post',
-              style: TextStyle(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? canvas
-                    : navy,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              height: 180,
-              child: TextField(
-                controller: _controller,
-                autofocus: true,
-                keyboardType: TextInputType.multiline,
-                textInputAction: TextInputAction.newline,
-                textAlignVertical: TextAlignVertical.top,
-                expands: true,
-                maxLines: null,
-                minLines: null,
-                maxLength: 500,
-                decoration: InputDecoration(
-                  hintText: appString(context, 'What would you like to share?'),
-                  alignLabelWithHint: true,
-                  filled: true,
-                  fillColor: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xff182536).withValues(alpha: .52)
-                      : Colors.white.withValues(alpha: .78),
-                  contentPadding: const EdgeInsets.all(15),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? Colors.white24
-                          : const Color(0xffcbd9e5),
-                    ),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? Colors.white24
-                          : const Color(0xffcbd9e5),
-                    ),
-                  ),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppText(
+                'Create a post',
+                style: TextStyle(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? canvas
+                      : navy,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-            ),
-            const SizedBox(height: 15),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const AppText('Cancel'),
+              const SizedBox(height: 18),
+              SizedBox(
+                height: 180,
+                child: TextField(
+                  controller: _controller,
+                  autofocus: true,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  textAlignVertical: TextAlignVertical.top,
+                  expands: true,
+                  maxLines: null,
+                  minLines: null,
+                  maxLength: 500,
+                  decoration: InputDecoration(
+                    hintText: appString(
+                      context,
+                      'What would you like to share?',
+                    ),
+                    alignLabelWithHint: true,
+                    filled: true,
+                    fillColor: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xff182536).withValues(alpha: .52)
+                        : Colors.white.withValues(alpha: .78),
+                    contentPadding: const EdgeInsets.all(15),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? Colors.white24
+                            : const Color(0xffcbd9e5),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? Colors.white24
+                            : const Color(0xffcbd9e5),
+                      ),
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: navy),
-                  onPressed: () {
-                    final text = _controller.text.trim();
-                    if (text.isNotEmpty) Navigator.pop(context, text);
-                  },
-                  child: const AppText('Post'),
-                ),
-              ],
-            ),
-          ],
-        ),
+              ),
+              const SizedBox(height: 15),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const AppText('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: navy),
+                    onPressed: () {
+                      final text = _controller.text.trim();
+                      if (text.isNotEmpty) Navigator.pop(context, text);
+                    },
+                    child: const AppText('Post'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -278,10 +349,12 @@ class Composer extends StatelessWidget {
     super.key,
     required this.onCreatePost,
     required this.onImageTap,
+    this.canPost = true,
   });
 
   final VoidCallback onCreatePost;
   final VoidCallback onImageTap;
+  final bool canPost;
 
   @override
   Widget build(BuildContext context) {
@@ -305,7 +378,11 @@ class Composer extends StatelessWidget {
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: AppText(
-                  'Share an update or a project...',
+                  canPost
+                      ? 'Share an update or a project...'
+                      : 'Verify your identity to post',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: (Theme.of(context).brightness == Brightness.dark
                         ? orange
@@ -319,7 +396,10 @@ class Composer extends StatelessWidget {
           IconButton(
             tooltip: appString(context, 'Add image'),
             onPressed: onImageTap,
-            icon: const Icon(Icons.image_outlined, color: sky),
+            icon: Icon(
+              canPost ? Icons.image_outlined : Icons.lock_outline,
+              color: sky,
+            ),
           ),
         ],
       ),
@@ -330,8 +410,15 @@ class Composer extends StatelessWidget {
 // NEW POST
 
 class NewPostCard extends StatelessWidget {
-  const NewPostCard({super.key, required this.content, required this.onDelete});
+  const NewPostCard({
+    super.key,
+    required this.postId,
+    required this.postAuthor,
+    required this.content,
+    required this.onDelete,
+  });
 
+  final String postId, postAuthor;
   final String content;
   final VoidCallback onDelete;
 
@@ -343,14 +430,22 @@ class NewPostCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Avatar(initials: 'HN'),
+              Avatar(
+                initials: postAuthor
+                    .split(' ')
+                    .where((part) => part.isNotEmpty)
+                    .take(2)
+                    .map((part) => part[0])
+                    .join()
+                    .toUpperCase(),
+              ),
               const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Hanna',
+                      postAuthor,
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: (Theme.of(context).brightness == Brightness.dark
@@ -414,6 +509,8 @@ class NewPostCard extends StatelessWidget {
                   fontSize: 12,
                 ),
               ),
+              const Spacer(),
+              PostCommentsButton(postId: postId, postAuthor: postAuthor),
             ],
           ),
         ],
@@ -492,8 +589,7 @@ class _PostCardState extends State<PostCard> {
     ProfileContentStore.instance.setRepost(
       sourceId: 'sara-post',
       author: 'Sara Mohamed',
-      text:
-          'A little look at a brand refresh I wrapped up this week ✨ The goal was to make a neighborhood coffee shop feel warm, familiar, and just a bit unexpected.',
+      text: 'A little look at a brand refresh I wrapped up this week ✨ The goal was to make a neighborhood coffee shop feel warm, familiar, and just a bit unexpected.',
       reposted: reposted,
     );
   }
@@ -552,6 +648,7 @@ class _PostCardState extends State<PostCard> {
                   ],
                 ),
               ),
+              const FollowButton(profileName: 'Sara Mohamed'),
               PopupMenuButton<String>(
                 onSelected: showPostMenu,
                 itemBuilder: (_) => [
@@ -743,8 +840,7 @@ class _ProjectPostState extends State<ProjectPost> {
       ProfileContentStore.instance.setRepost(
         sourceId: 'ahmed-post',
         author: 'Ahmed Mostafa',
-        text:
-            'We’re looking for a creative mind to help us shape the visual identity of our new product. Remote and flexible. Know someone great?',
+        text: 'We’re looking for a creative mind to help us shape the visual identity of our new product. Remote and flexible. Know someone great?',
         reposted: active,
       );
     }
@@ -786,6 +882,7 @@ class _ProjectPostState extends State<ProjectPost> {
                   ],
                 ),
               ),
+              const FollowButton(profileName: 'Ahmed Mostafa'),
             ],
           ),
           const SizedBox(height: 14),

@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+
 import '../widgets/common.dart';
+import '../data/account_store.dart';
+import 'payments_screen.dart';
+import 'opportunity_form.dart';
 
 class HiringPage extends StatefulWidget {
-  const HiringPage({super.key, required this.onChoose});
+  const HiringPage({super.key, required this.onChoose, this.onWorkspace});
 
   final ValueChanged<String> onChoose;
+  final VoidCallback? onWorkspace;
 
   @override
   State<HiringPage> createState() => _HiringPageState();
@@ -63,237 +68,31 @@ class _HiringPageState extends State<HiringPage> {
     });
   }
 
-  Future<void> showProjectForm() async {
-    final formKey = GlobalKey<FormState>();
-    final titleController = TextEditingController();
-    final descriptionController = TextEditingController();
-    final budgetController = TextEditingController();
-
-    String category = 'Graphic design';
-
-    final submitted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return Dialog(
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              child: GlassSurface(
-                radius: 24,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 500),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(26),
-                    child: Form(
-                      key: formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(11),
-                                decoration: BoxDecoration(
-                                  color:
-                                      Theme.of(context).brightness ==
-                                          Brightness.dark
-                                      ? const Color(0xff243b57)
-                                      : const Color(0xffe6f0f8),
-                                  borderRadius: BorderRadius.circular(13),
-                                ),
-                                child: Icon(
-                                  Icons.add_task_rounded,
-                                  color:
-                                      (Theme.of(context).brightness ==
-                                          Brightness.dark
-                                      ? sky
-                                      : navy),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: AppText(
-                                  'Post a project',
-                                  style: TextStyle(
-                                    color:
-                                        (Theme.of(context).brightness ==
-                                            Brightness.dark
-                                        ? canvas
-                                        : navy),
-                                    fontSize: 21,
-                                    fontWeight: FontWeight.w800,
-                                    fontFamily: displayFont,
-                                    fontFamilyFallback: const [
-                                      'Roboto',
-                                      'Arial',
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                onPressed: () =>
-                                    Navigator.pop(dialogContext, false),
-                                icon: const Icon(Icons.close),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          AppText(
-                            'Tell freelancers what you need and find the right person for your project.',
-                            style: TextStyle(
-                              color:
-                                  (Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? orange
-                                  : Colors.black54),
-                              height: 1.5,
-                            ),
-                          ),
-                          const SizedBox(height: 23),
-                          const _FormLabel('Project title'),
-                          const SizedBox(height: 8),
-                          TextFormField(
-                            controller: titleController,
-                            decoration: _inputDecoration(
-                              context,
-                              'e.g. Brand identity for a new business',
-                            ),
-                            validator: (value) {
-                              if (value == null || value.trim().isEmpty) {
-                                return appString(
-                                  context,
-                                  'Please enter a project title',
-                                );
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 17),
-                          const _FormLabel('Specialty'),
-                          const SizedBox(height: 8),
-                          DropdownButtonFormField<String>(
-                            initialValue: category,
-                            decoration: _inputDecoration(
-                              context,
-                              'Select specialty',
-                            ),
-                            items: specialties
-                                .where((s) => s != 'All')
-                                .map(
-                                  (s) => DropdownMenuItem(
-                                    value: s,
-                                    child: AppText(s),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (value) {
-                              if (value != null) {
-                                setDialogState(() => category = value);
-                              }
-                            },
-                          ),
-                          const SizedBox(height: 17),
-                          const _FormLabel('Project description'),
-                          const SizedBox(height: 8),
-                          TextFormField(
-                            controller: descriptionController,
-                            maxLines: 4,
-                            decoration: _inputDecoration(
-                              context,
-                              'Describe your project, requirements and expectations...',
-                            ),
-                            validator: (value) {
-                              if (value == null || value.trim().isEmpty) {
-                                return appString(
-                                  context,
-                                  'Please describe your project',
-                                );
-                              }
-                              if (value.trim().length < 10) {
-                                return appString(
-                                  context,
-                                  'Add a little more detail',
-                                );
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 17),
-                          const _FormLabel('Budget (optional)'),
-                          const SizedBox(height: 8),
-                          TextFormField(
-                            controller: budgetController,
-                            keyboardType: TextInputType.number,
-                            decoration: _inputDecoration(
-                              context,
-                              'e.g. 5000 EGP',
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 48,
-                            child: FilledButton(
-                              onPressed: () {
-                                if (formKey.currentState!.validate()) {
-                                  Navigator.pop(dialogContext, true);
-                                }
-                              },
-                              style: FilledButton.styleFrom(
-                                backgroundColor: navy,
-                                foregroundColor:
-                                    (Theme.of(context).brightness ==
-                                        Brightness.dark
-                                    ? canvas
-                                    : Colors.white),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(13),
-                                ),
-                              ),
-                              child: const AppText(
-                                'Submit project',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-
-    titleController.dispose();
-    descriptionController.dispose();
-    budgetController.dispose();
-
-    if (!mounted) return;
-
-    if (submitted == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: AppText(
-            'Project details submitted! Backend publishing is not connected yet.',
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return PageFrame(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (AccountStore.instance.accountType != 'Freelancer')
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: OutlinedButton.icon(
+                onPressed: () => openPaymentCheckout(context, sponsoredQuote()),
+                icon: const Icon(Icons.campaign_outlined),
+                label: const AppText('Sponsored job advertisements'),
+              ),
+            ),
+          if (widget.onWorkspace != null)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: OutlinedButton.icon(
+                onPressed: widget.onWorkspace,
+                icon: const Icon(Icons.work_outline),
+                label: const AppText('Hiring & projects'),
+              ),
+            ),
+
           AppText(
             'Find the right creative',
             style: TextStyle(
@@ -347,10 +146,13 @@ class _HiringPageState extends State<HiringPage> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const AppText(
-                      'Post your project, explore creative specialists and find the perfect match.',
+                    AppText(
+                      (AccountStore.instance.accountType == 'Hirer' ||
+                              AccountStore.instance.companySubscriptionActive)
+                          ? 'Post your project, explore creative specialists and find the perfect match.'
+                          : 'Explore creative specialists and find the perfect match.',
                       style: const TextStyle(
-                        color: const Color(0xffd1ddf2),
+                        color: Color(0xffd1ddf2),
                         height: 1.5,
                         fontSize: 13,
                       ),
@@ -358,41 +160,33 @@ class _HiringPageState extends State<HiringPage> {
                   ],
                 );
 
-                final button = FilledButton.icon(
-                  onPressed: showProjectForm,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: orange,
-                    foregroundColor:
-                        (Theme.of(context).brightness == Brightness.dark
-                        ? canvas
-                        : navy),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 17,
-                      vertical: 14,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: const Icon(Icons.add, size: 19),
-                  label: const AppText(
-                    'Post a project',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
+                const button = OpportunityPostingButton(
+                  initialProject: true,
+                  hero: true,
                 );
 
                 if (isNarrow) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [textContent, const SizedBox(height: 19), button],
+                    children: [
+                      textContent,
+                      if ((AccountStore.instance.accountType == 'Hirer' ||
+                          AccountStore.instance.companySubscriptionActive)) ...[
+                        const SizedBox(height: 19),
+                        button,
+                      ],
+                    ],
                   );
                 }
 
                 return Row(
                   children: [
                     Expanded(child: textContent),
-                    const SizedBox(width: 15),
-                    button,
+                    if ((AccountStore.instance.accountType == 'Hirer' ||
+                        AccountStore.instance.companySubscriptionActive)) ...[
+                      const SizedBox(width: 15),
+                      button,
+                    ],
                   ],
                 );
               },
@@ -798,69 +592,4 @@ class _EmptyFreelancers extends StatelessWidget {
       ),
     );
   }
-}
-
-class _FormLabel extends StatelessWidget {
-  const _FormLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppText(
-      label,
-      style: TextStyle(
-        color: (Theme.of(context).brightness == Brightness.dark
-            ? canvas
-            : navy),
-        fontWeight: FontWeight.w700,
-        fontSize: 13,
-      ),
-    );
-  }
-}
-
-InputDecoration _inputDecoration(BuildContext context, String hint) {
-  return InputDecoration(
-    hintText: appString(context, hint),
-    hintStyle: TextStyle(
-      color: (Theme.of(context).brightness == Brightness.dark
-          ? sky
-          : ink.withValues(alpha: .72)),
-      fontSize: 12,
-    ),
-    filled: true,
-    fillColor: Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xff182536).withValues(alpha: .48)
-        : Colors.white.withValues(alpha: .72),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? Colors.white24
-            : const Color(0xffcbd9e5),
-      ),
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? Colors.white24
-            : const Color(0xffcbd9e5),
-      ),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: navy, width: 1.4),
-    ),
-    errorBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: Colors.redAccent),
-    ),
-    focusedErrorBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: Colors.redAccent),
-    ),
-  );
 }

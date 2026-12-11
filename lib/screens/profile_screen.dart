@@ -2,9 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+
 import '../data/account_store.dart';
+import '../data/verification_document_picker.dart';
 import '../data/profile_content_store.dart';
 import '../widgets/common.dart';
+import '../widgets/post_comments.dart';
+import '../data/payment_data.dart';
+import 'payments_screen.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -21,6 +27,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   String name = 'Hanna N.';
   String role = 'Product designer';
+  Map<String, String> professionalDetails = {};
+  List<String> savedSkills = const [];
+  bool _mediaPhotos = true;
+  bool _showSamplePortfolio = true;
   String location = 'Cairo, Egypt';
   String bio =
       'I create clear, human-centered digital experiences. Currently exploring product design, visual storytelling, and the little details that make a product feel right.';
@@ -84,6 +94,18 @@ class _ProfilePageState extends State<ProfilePage> {
       role = prefs.getString('profile_role') ?? role;
       location = prefs.getString('profile_location') ?? location;
       bio = prefs.getString('profile_bio') ?? bio;
+      _showSamplePortfolio = !prefs.containsKey('profile_email');
+      savedSkills =
+          prefs.getStringList('profile_skills_list') ??
+          (prefs.getString('profile_skills') ?? '')
+              .split(',')
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toList();
+      professionalDetails = {
+        for (final key in ['skills', 'experience', 'education', 'links'])
+          key: prefs.getString('profile_$key') ?? '',
+      };
     });
   }
 
@@ -101,7 +123,11 @@ class _ProfilePageState extends State<ProfilePage> {
       } else {
         await AccountStore.instance.saveIdentityPhoto(bytes);
       }
-      if (mounted) _showMessage('Photo saved. Verification remains pending.');
+      if (mounted) {
+        _showMessage(
+          'Photo preview saved for this session. Secure upload is not connected.',
+        );
+      }
     } catch (_) {
       if (mounted) {
         _showMessage('Allow camera access to take the verification photo.');
@@ -112,13 +138,15 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _submitVerification() async {
     await AccountStore.instance.submitVerification();
     if (mounted) {
-      _showMessage('Verification submitted. Your status is Pending.');
+      _showMessage(
+        'Local verification request prepared. Secure review is not connected.',
+      );
     }
   }
 
   Future<void> _createProfilePost() async {
-    if (!AccountStore.instance.isVerified) {
-      _showMessage('Verification is pending. Posting unlocks after approval.');
+    if (!AccountStore.instance.canPublishSocialPosts) {
+      _showMessage(AccountStore.instance.postRestrictionMessage);
       return;
     }
     _createPostController.clear();
@@ -156,14 +184,24 @@ class _ProfilePageState extends State<ProfilePage> {
     );
     _createPostController.clear();
     if (text == null || text.trim().isEmpty) return;
-    await ProfileContentStore.instance.addPost(text.trim());
-    if (mounted) _showMessage('Your post was published!');
+    final published = await ProfileContentStore.instance.addPost(text.trim());
+    if (mounted) {
+      _showMessage(
+        published
+            ? 'Your post was published!'
+            : AccountStore.instance.postRestrictionMessage,
+      );
+    }
   }
 
   Future<void> _uploadPortfolioItem() async {
     _portfolioTitleController.clear();
     _portfolioDescriptionController.clear();
     Uint8List? imageBytes;
+    Uint8List? fileBytes;
+    String? fileName;
+    bool photos = true;
+    String? attachmentError;
     final item = await showDialog<Map<String, Object?>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -212,6 +250,29 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(
+                          value: true,
+                          label: AppText('Photos'),
+                          icon: Icon(Icons.image_outlined),
+                        ),
+                        ButtonSegment(
+                          value: false,
+                          label: AppText('Files'),
+                          icon: Icon(Icons.attach_file),
+                        ),
+                      ],
+                      selected: {photos},
+                      onSelectionChanged: (value) => refreshDialog(() {
+                        photos = value.first;
+                        imageBytes = null;
+                        fileBytes = null;
+                        fileName = null;
+                        attachmentError = null;
+                      }),
+                    ),
+                    const SizedBox(height: 12),
                     if (imageBytes != null)
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12),
@@ -222,27 +283,93 @@ class _ProfilePageState extends State<ProfilePage> {
                           fit: BoxFit.cover,
                         ),
                       ),
+                    if (fileName != null)
+                      ListTile(
+                        leading: const Icon(Icons.insert_drive_file_outlined),
+                        title: Text(
+                          fileName!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          '${((fileBytes?.length ?? 0) / 1024).toStringAsFixed(0)} KB',
+                        ),
+                      ),
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: OutlinedButton.icon(
                         onPressed: () async {
-                          final image = await ImagePicker().pickImage(
-                            source: ImageSource.gallery,
-                            imageQuality: 82,
-                            maxWidth: 1400,
-                          );
-                          if (image == null) return;
-                          imageBytes = await image.readAsBytes();
-                          refreshDialog(() {});
+                          try {
+                            if (photos) {
+                              final image = await ImagePicker().pickImage(
+                                source: ImageSource.gallery,
+                                imageQuality: 80,
+                                maxWidth: 1400,
+                              );
+                              if (image == null) return;
+                              final data = await image.readAsBytes();
+                              if (!dialogContext.mounted) return;
+                              refreshDialog(() {
+                                if (data.length > 2 * 1024 * 1024) {
+                                  attachmentError =
+                                      'Photo exceeds the 2 MB local storage limit.';
+                                  return;
+                                }
+                                imageBytes = data;
+                                attachmentError = null;
+                              });
+                            } else {
+                              final result = await FilePicker.platform
+                                  .pickFiles(
+                                    withData: true,
+                                    type: FileType.any,
+                                  );
+                              if (result == null || !dialogContext.mounted)
+                                return;
+                              final file = result.files.single;
+                              refreshDialog(() {
+                                if (file.size > 2 * 1024 * 1024 ||
+                                    file.bytes == null ||
+                                    file.bytes!.isEmpty) {
+                                  attachmentError =
+                                      'Choose a non-empty file under 2 MB.';
+                                  return;
+                                }
+                                fileBytes = file.bytes;
+                                fileName = file.name;
+                                attachmentError = null;
+                              });
+                            }
+                          } catch (_) {
+                            if (dialogContext.mounted)
+                              refreshDialog(
+                                () => attachmentError =
+                                    'Could not open the media picker. Try again.',
+                              );
+                          }
                         },
-                        icon: const Icon(Icons.image_outlined),
+                        icon: Icon(
+                          photos ? Icons.image_outlined : Icons.upload_file,
+                        ),
                         label: AppText(
-                          imageBytes == null
-                              ? 'Add project image'
-                              : 'Change image',
+                          photos
+                              ? (imageBytes == null
+                                    ? 'Choose photo'
+                                    : 'Change photo')
+                              : (fileName == null
+                                    ? 'Choose file'
+                                    : 'Change file'),
                         ),
                       ),
                     ),
+                    const AppText(
+                      'Photos or files • Up to 2 MB per attachment for local storage.',
+                    ),
+                    if (attachmentError != null)
+                      Text(
+                        attachmentError!,
+                        style: const TextStyle(color: Colors.red),
+                      ),
                   ],
                 ),
               ),
@@ -254,12 +381,22 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               FilledButton(
                 onPressed: () {
-                  if (_portfolioTitleController.text.trim().isNotEmpty) {
+                  if (_portfolioTitleController.text.trim().isEmpty ||
+                      (photos ? imageBytes == null : fileBytes == null)) {
+                    refreshDialog(
+                      () => attachmentError =
+                          'Enter a project title and select an attachment.',
+                    );
+                    return;
+                  }
+                  {
                     Navigator.pop(dialogContext, {
                       'title': _portfolioTitleController.text.trim(),
                       'description': _portfolioDescriptionController.text
                           .trim(),
                       'image': imageBytes,
+                      'fileName': fileName,
+                      'fileBytes': fileBytes,
                     });
                   }
                 },
@@ -273,12 +410,36 @@ class _ProfilePageState extends State<ProfilePage> {
     _portfolioTitleController.clear();
     _portfolioDescriptionController.clear();
     if (item == null) return;
-    await ProfileContentStore.instance.addPortfolio(
-      title: item['title']! as String,
-      description: item['description']! as String,
-      imageBytes: item['image'] as Uint8List?,
-    );
-    if (mounted) _showMessage('Portfolio work added.');
+    try {
+      await ProfileContentStore.instance.addPortfolio(
+        title: item['title']! as String,
+        description: item['description']! as String,
+        imageBytes: item['image'] as Uint8List?,
+        fileName: item['fileName'] as String?,
+        fileBytes: item['fileBytes'] as Uint8List?,
+      );
+      if (mounted) {
+        setState(() => _mediaPhotos = item['fileBytes'] == null);
+        _showMessage('Portfolio work added.');
+      }
+    } catch (_) {
+      if (mounted)
+        _showMessage(
+          'Could not save this attachment. Local storage may be full.',
+        );
+    }
+  }
+
+  Future<void> _downloadPortfolioFile(ProfileContentEntry entry) async {
+    if (entry.fileBytes == null || entry.fileName == null) return;
+    try {
+      await FilePicker.platform.saveFile(
+        fileName: entry.fileName,
+        bytes: entry.fileBytes,
+      );
+    } catch (_) {
+      if (mounted) _showMessage('Could not save the file.');
+    }
   }
 
   Widget _profileActivityCard(ProfileContentEntry entry) => CardBox(
@@ -333,9 +494,23 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
           ),
         ],
+        if (entry.fileName != null)
+          TextButton.icon(
+            onPressed: () => _downloadPortfolioFile(entry),
+            icon: const Icon(Icons.download_outlined),
+            label: Text(entry.fileName!, overflow: TextOverflow.ellipsis),
+          ),
         if (entry.text.isNotEmpty) ...[
           const SizedBox(height: 8),
           AppText(entry.text),
+        ],
+        if (entry.kind == 'post' ||
+            (entry.kind == 'repost' && entry.sourceId.isNotEmpty)) ...[
+          const SizedBox(height: 10),
+          PostCommentsButton(
+            postId: entry.kind == 'repost' ? entry.sourceId : entry.id,
+            postAuthor: entry.author.isEmpty ? name : entry.author,
+          ),
         ],
       ],
     ),
@@ -352,8 +527,14 @@ class _ProfilePageState extends State<ProfilePage> {
               ? Container(
                   height: 125,
                   color: const Color(0xffdcebf5),
-                  child: const Center(
-                    child: Icon(Icons.work_outline_rounded, color: navy),
+                  child: Center(
+                    child: Icon(
+                      entry.fileName == null
+                          ? Icons.work_outline_rounded
+                          : Icons.insert_drive_file_outlined,
+                      color: navy,
+                      size: 35,
+                    ),
                   ),
                 )
               : Image.memory(
@@ -387,6 +568,14 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
           ],
         ),
+        if (entry.fileName != null) ...[
+          Text(entry.fileName!, maxLines: 1, overflow: TextOverflow.ellipsis),
+          TextButton.icon(
+            onPressed: () => _downloadPortfolioFile(entry),
+            icon: const Icon(Icons.download_outlined),
+            label: const AppText('Download file'),
+          ),
+        ],
       ],
     ),
   );
@@ -644,19 +833,13 @@ Shared from Workfolio.
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
-                        children:
-                            [
-                              'Product design',
-                              'Figma',
-                              'Prototyping',
-                              'Design systems',
-                            ].map((skill) {
-                              return InkWell(
-                                borderRadius: BorderRadius.circular(20),
-                                onTap: () => _showSkill(skill),
-                                child: Tag(skill),
-                              );
-                            }).toList(),
+                        children: savedSkills.map((skill) {
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () => _showSkill(skill),
+                            child: Tag(skill),
+                          );
+                        }).toList(),
                       ),
                       const SizedBox(height: 16),
                       Wrap(
@@ -673,17 +856,38 @@ Shared from Workfolio.
                             icon: const Icon(Icons.share_outlined),
                             label: const AppText('Share'),
                           ),
-                          FilledButton.tonalIcon(
-                            onPressed: _createProfilePost,
-                            icon: const Icon(Icons.add_comment_outlined),
-                            label: const AppText('Create post'),
+                          ListenableBuilder(
+                            listenable: AccountStore.instance,
+                            builder: (context, _) {
+                              final canPost =
+                                  AccountStore.instance.canPublishSocialPosts;
+                              return FilledButton.tonalIcon(
+                                onPressed: _createProfilePost,
+                                icon: Icon(
+                                  canPost
+                                      ? Icons.add_comment_outlined
+                                      : Icons.lock_outline,
+                                ),
+                                label: const AppText('Create post'),
+                              );
+                            },
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => Navigator.push<void>(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const PaymentCenterScreen(),
+                              ),
+                            ),
+                            icon: const Icon(Icons.payments_outlined),
+                            label: const AppText('Payments'),
                           ),
                           OutlinedButton.icon(
                             onPressed: _uploadPortfolioItem,
                             icon: const Icon(
                               Icons.add_photo_alternate_outlined,
                             ),
-                            label: const AppText('Upload portfolio'),
+                            label: const AppText('Upload portfolio media'),
                           ),
                         ],
                       ),
@@ -710,18 +914,14 @@ Shared from Workfolio.
                           child: AppText(
                             account.isVerified
                                 ? 'Identity verified'
-                                : 'Verification pending',
+                                : 'Account verification',
                             style: const TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
-                        Chip(
-                          label: AppText(
-                            account.isVerified ? 'Verified' : 'Pending',
-                          ),
-                        ),
+                        Chip(label: AppText(account.verificationStatus)),
                       ],
                     ),
                     AppText('Account type: ${account.accountType}'),
@@ -800,6 +1000,20 @@ Shared from Workfolio.
                       ),
                     if (account.accountType == 'Company') ...[
                       const SizedBox(height: 9),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final files = await pickVerificationDocuments();
+                          if (files.isNotEmpty) {
+                            await account.saveVerificationFiles(files);
+                          }
+                        },
+                        icon: const Icon(Icons.upload_file),
+                        label: const AppText('Select legal documents'),
+                      ),
+                      const AppText(
+                        'Select sample files only. Secure document upload and administrative review are not connected.',
+                      ),
+
                       AppText(
                         '${account.verificationFiles.length} legal files selected.',
                         style: TextStyle(
@@ -808,12 +1022,98 @@ Shared from Workfolio.
                               : Colors.black54,
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      const Divider(),
+                      const AppText(
+                        'Business Suite Pro',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const AppText(
+                        'EGP 25,000 / year',
+                        style: TextStyle(
+                          fontSize: 23,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      AppText(
+                        'Approximately USD ${(annualSubscriptionMinor / 100 / configuredEgpPerUsd).toStringAsFixed(0)} / year',
+                      ),
+                      const SizedBox(height: 8),
+                      AppText(
+                        account.companySubscriptionActive
+                            ? 'Active · Business Suite Pro'
+                            : account.isVerified
+                            ? 'Awaiting payment integration'
+                            : 'Locked · legal approval required',
+                      ),
+                      const AppText(
+                        'Exclusive hiring dashboard, unlimited posts and offers, candidate recommendations and full project team matching.',
+                      ),
+                      const SizedBox(height: 10),
+                      const AppText('Subscription start: —'),
+                      AppText(
+                        account.companySubscriptionExpiresAt == null
+                            ? 'Expiration / renewal: —'
+                            : 'Expiration / renewal: ${MaterialLocalizations.of(context).formatMediumDate(account.companySubscriptionExpiresAt!)}',
+                      ),
+                      const AppText(
+                        'Payment history and receipts: no records connected',
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton.icon(
+                        onPressed: account.companySubscriptionActive
+                            ? null
+                            : () =>
+                                  openPaymentCheckout(context, companyQuote()),
+                        icon: Icon(
+                          account.isVerified
+                              ? Icons.payments_outlined
+                              : Icons.lock_outline,
+                        ),
+                        label: AppText(
+                          account.companySubscriptionActive
+                              ? 'Subscription active'
+                              : account.isVerified
+                              ? 'Pay annual subscription'
+                              : 'View subscription plan',
+                        ),
+                      ),
                     ],
                   ],
                 ),
               );
             },
           ),
+          if (professionalDetails.values.any((value) => value.isNotEmpty)) ...[
+            const SizedBox(height: 18),
+            CardBox(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AppText(
+                    'Professional information',
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                  ),
+                  for (final entry in professionalDetails.entries.where(
+                    (entry) => entry.value.isNotEmpty,
+                  )) ...[
+                    const SizedBox(height: 12),
+                    AppText(
+                      entry.key == 'links'
+                          ? 'Professional links'
+                          : entry.key[0].toUpperCase() + entry.key.substring(1),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    AppText(entry.value),
+                  ],
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           AnimatedBuilder(
             animation: ProfileContentStore.instance,
@@ -855,7 +1155,7 @@ Shared from Workfolio.
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AppText(
-                  'Portfolio',
+                  'Media / Portfolio',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -867,53 +1167,96 @@ Shared from Workfolio.
                   ),
                 ),
                 const SizedBox(height: 13),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isSmall = constraints.maxWidth < 500;
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ChoiceChip(
+                      label: const AppText('Photos'),
+                      selected: _mediaPhotos,
+                      onSelected: (_) => setState(() => _mediaPhotos = true),
+                    ),
+                    ChoiceChip(
+                      label: const AppText('Files'),
+                      selected: !_mediaPhotos,
+                      onSelected: (_) => setState(() => _mediaPhotos = false),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _uploadPortfolioItem,
+                      icon: const Icon(Icons.add),
+                      label: const AppText('Upload media'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 13),
+                if (_mediaPhotos && _showSamplePortfolio)
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isSmall = constraints.maxWidth < 500;
 
-                    return isSmall
-                        ? Column(
-                            children: List.generate(
-                              projects.length,
-                              (index) => Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: _portfolioCard(index),
-                              ),
-                            ),
-                          )
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: List.generate(
-                              projects.length,
-                              (index) => Expanded(
-                                child: Padding(
-                                  padding: EdgeInsets.only(
-                                    right: index == 2 ? 0 : 10,
-                                  ),
+                      return isSmall
+                          ? Column(
+                              children: List.generate(
+                                projects.length,
+                                (index) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
                                   child: _portfolioCard(index),
                                 ),
                               ),
-                            ),
-                          );
-                  },
-                ),
+                            )
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: List.generate(
+                                projects.length,
+                                (index) => Expanded(
+                                  child: Padding(
+                                    padding: EdgeInsets.only(
+                                      right: index == 2 ? 0 : 10,
+                                    ),
+                                    child: _portfolioCard(index),
+                                  ),
+                                ),
+                              ),
+                            );
+                    },
+                  ),
                 AnimatedBuilder(
                   animation: ProfileContentStore.instance,
                   builder: (context, _) {
-                    final added = ProfileContentStore.instance.portfolioEntries;
-                    if (added.isEmpty) return const SizedBox.shrink();
+                    final added = ProfileContentStore.instance.portfolioEntries
+                        .where(
+                          (entry) => _mediaPhotos
+                              ? entry.fileName == null
+                              : entry.fileName != null,
+                        )
+                        .toList();
+                    if (added.isEmpty)
+                      return _showSamplePortfolio && _mediaPhotos
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              child: AppText(
+                                _mediaPhotos
+                                    ? 'No photos uploaded yet.'
+                                    : 'No files uploaded yet.',
+                              ),
+                            );
+
                     return Padding(
                       padding: const EdgeInsets.only(top: 12),
                       child: LayoutBuilder(
                         builder: (context, constraints) {
-                          final tileWidth = (constraints.maxWidth - 20) / 3;
+                          final tileWidth = constraints.maxWidth < 450
+                              ? constraints.maxWidth
+                              : (constraints.maxWidth - 20) / 3;
                           return Wrap(
                             spacing: 10,
                             runSpacing: 10,
                             children: [
                               for (final entry in added)
                                 SizedBox(
-                                  width: tileWidth.clamp(170, 340),
+                                  width: tileWidth,
                                   child: _portfolioEntryTile(entry),
                                 ),
                             ],

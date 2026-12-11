@@ -11,6 +11,7 @@ class PostComment {
     required this.author,
     required this.text,
     this.myReaction,
+    this.parentCommentId,
     this.reactions = const {},
   });
 
@@ -18,6 +19,7 @@ class PostComment {
   final String author;
   final String text;
   final String? myReaction;
+  final String? parentCommentId;
   final Map<String, int> reactions;
 
   PostComment copyWith({String? myReaction, Map<String, int>? reactions}) =>
@@ -26,26 +28,29 @@ class PostComment {
         author: author,
         text: text,
         myReaction: myReaction,
+        parentCommentId: parentCommentId,
         reactions: reactions ?? this.reactions,
       );
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'author': author,
-        'text': text,
-        'myReaction': myReaction,
-        'reactions': reactions,
-      };
+    'id': id,
+    'author': author,
+    'text': text,
+    'myReaction': myReaction,
+    if (parentCommentId != null) 'parentCommentId': parentCommentId,
+    'reactions': reactions,
+  };
 
   factory PostComment.fromJson(Map<String, dynamic> json) => PostComment(
-        id: json['id'] as String,
-        author: json['author'] as String,
-        text: json['text'] as String,
-        myReaction: json['myReaction'] as String?,
-        reactions: (json['reactions'] as Map<String, dynamic>? ?? {}).map(
-          (key, value) => MapEntry(key, value as int),
-        ),
-      );
+    id: json['id'] as String,
+    author: json['author'] as String,
+    text: json['text'] as String,
+    myReaction: json['myReaction'] as String?,
+    parentCommentId: json['parentCommentId'] as String?,
+    reactions: (json['reactions'] as Map<String, dynamic>? ?? {}).map(
+      (key, value) => MapEntry(key, value as int),
+    ),
+  );
 }
 
 class PostCommentStore extends ChangeNotifier {
@@ -59,6 +64,36 @@ class PostCommentStore extends ChangeNotifier {
   List<PostComment> commentsFor(String postId) =>
       List.unmodifiable(_comments[postId] ?? const <PostComment>[]);
 
+  /// Roots and replies in thread order, with depth for display indentation.
+  List<(PostComment, int)> threadFor(String postId) {
+    final comments = commentsFor(postId);
+    final ids = comments.map((comment) => comment.id).toSet();
+    final children = <String?, List<PostComment>>{};
+    for (final comment in comments) {
+      final parent = ids.contains(comment.parentCommentId)
+          ? comment.parentCommentId
+          : null;
+      (children[parent] ??= []).add(comment);
+    }
+    final visited = <String>{};
+    final result = <(PostComment, int)>[];
+    void append(PostComment comment, int depth) {
+      if (!visited.add(comment.id)) return;
+      result.add((comment, depth));
+      for (final reply in children[comment.id] ?? const <PostComment>[]) {
+        append(reply, depth + 1);
+      }
+    }
+
+    for (final comment in children[null] ?? const <PostComment>[]) {
+      append(comment, 0);
+    }
+    for (final comment in comments) {
+      append(comment, 0);
+    }
+    return result;
+  }
+
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_storageKey);
@@ -66,16 +101,24 @@ class PostCommentStore extends ChangeNotifier {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       _comments
         ..clear()
-        ..addAll(decoded.map((postId, entries) => MapEntry(
+        ..addAll(
+          decoded.map(
+            (postId, entries) => MapEntry(
               postId,
               (entries as List<dynamic>)
-                  .map((entry) =>
-                      PostComment.fromJson(entry as Map<String, dynamic>))
+                  .map(
+                    (entry) =>
+                        PostComment.fromJson(entry as Map<String, dynamic>),
+                  )
                   .toList(),
-            )));
+            ),
+          ),
+        );
+      notifyListeners();
       return;
     }
 
+    _comments.clear();
     _comments.addAll({
       'sara-post': [
         const PostComment(
@@ -101,25 +144,55 @@ class PostCommentStore extends ChangeNotifier {
       ],
     });
     await _persist();
+    notifyListeners();
   }
 
-  Future<void> addComment({
+  Future<bool> addComment({
     required String postId,
     required String postAuthor,
     required String text,
+    String? parentCommentId,
   }) async {
+    final value = text.trim();
+    if (value.isEmpty) return false;
+    PostComment? parent;
+    if (parentCommentId != null) {
+      for (final comment in commentsFor(postId)) {
+        if (comment.id == parentCommentId) {
+          parent = comment;
+          break;
+        }
+      }
+      if (parent == null) return false;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final name = prefs.getString('profile_name')?.trim();
+    final author = name == null || name.isEmpty ? 'Hanna N.' : name;
     final id = 'comment-${DateTime.now().microsecondsSinceEpoch}';
-    (_comments[postId] ??= []).add(
-      PostComment(id: id, author: 'Hanna N.', text: text),
+    final comment = PostComment(
+      id: id,
+      author: author,
+      text: value,
+      parentCommentId: parentCommentId,
     );
+    final entries = _comments[postId] ??= [];
+    entries.add(comment);
+    try {
+      await _persist();
+    } catch (_) {
+      entries.removeWhere((item) => item.id == id);
+      return false;
+    }
     notifyListeners();
-    await _persist();
     ActivityStore.instance.add(
       id: id,
-      actor: 'Hanna N.',
-      message: 'commented on $postAuthor’s post: “${_short(text)}”',
-      kind: 'comment',
+      actor: author,
+      message: parent == null
+          ? 'commented on $postAuthor’s post: “${_short(value)}”'
+          : 'replied to ${parent.author}’s comment on $postAuthor’s post: “${_short(value)}”',
+      kind: parent == null ? 'comment' : 'comment_reply',
     );
+    return true;
   }
 
   Future<void> setReaction({
@@ -173,12 +246,15 @@ class PostCommentStore extends ChangeNotifier {
 
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
+    final saved = await prefs.setString(
       _storageKey,
-      jsonEncode(_comments.map((key, value) => MapEntry(
-            key,
-            value.map((comment) => comment.toJson()).toList(),
-          ))),
+      jsonEncode(
+        _comments.map(
+          (key, value) =>
+              MapEntry(key, value.map((comment) => comment.toJson()).toList()),
+        ),
+      ),
     );
+    if (!saved) throw StateError('Could not save comments');
   }
 }

@@ -7,10 +7,13 @@ import 'data/activity_store.dart';
 import 'data/post_comment_store.dart';
 import 'data/account_store.dart';
 import 'data/profile_content_store.dart';
+import 'data/opportunity_store.dart';
 import 'widgets/common.dart';
 import 'widgets/navigation.dart';
 import 'screens/feed_screen.dart';
 import 'screens/jobs_screen.dart';
+import 'screens/search_screen.dart';
+import 'screens/project_workspace_screen.dart';
 import 'screens/hiring_screen.dart';
 import 'screens/talent_profile_screen.dart';
 import 'screens/profile_screen.dart';
@@ -19,6 +22,8 @@ import 'screens/notifications_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/consultations_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/company_access_screen.dart';
+import 'screens/company_business_dashboard.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +33,7 @@ Future<void> main() async {
   await PostCommentStore.instance.initialize();
   await AccountStore.instance.initialize();
   await ProfileContentStore.instance.initialize();
+  await OpportunityStore.instance.initialize();
 
   runApp(
     WorkfolioApp(
@@ -194,9 +200,8 @@ class _WorkfolioAppState extends State<WorkfolioApp> {
         ),
       ),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(_textScale)),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(_textScale)),
         child: child ?? const SizedBox.shrink(),
       ),
       home: WorkfolioHome(
@@ -237,18 +242,25 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
   bool authenticated = false;
   Section current = Section.feed;
   String? selectedTalent;
+  bool _searchProjects = false;
 
   final searchController = TextEditingController();
 
   void navigate(Section section) {
     setState(() {
       current = section;
+      if (section == Section.jobs) _searchProjects = false;
       selectedTalent = null;
     });
   }
 
   void _onAuthenticated() {
-    setState(() => authenticated = true);
+    setState(() {
+      authenticated = true;
+      if (AccountStore.instance.accountType == 'Company')
+        current = Section.business;
+    });
+    if (AccountStore.instance.accountType == 'Company') return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !AccountStore.instance.isVerified) {
         _showVerificationPending();
@@ -339,7 +351,7 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
                         AppText(
                           isPerson
                               ? 'Take a photo of your ID and a selfie. You can skip this for now; your profile will stay Pending and posting remains locked until approval.'
-                              : 'Your legal company documents are submitted for review. Your account will stay Pending until the company is approved.',
+                              : 'Upload the legal company documents from your profile. The annual subscription remains locked until documents are approved.',
                           style: const TextStyle(fontSize: 16, height: 1.5),
                         ),
                         if (isPerson) ...[
@@ -378,7 +390,7 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
                           ),
                           const SizedBox(height: 12),
                           const AppText(
-                            'Photos are saved locally in this demo; secure upload and admin review are not connected.',
+                            'Photos are previewed in this session only. Secure upload and admin review are not connected; use sample images only.',
                             style: TextStyle(fontSize: 12),
                           ),
                         ],
@@ -458,6 +470,24 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
         onAuthenticated: _onAuthenticated,
       );
     }
+    return ListenableBuilder(
+      listenable: AccountStore.instance,
+      builder: (context, _) {
+        if (!AccountStore.instance.canEnterAccount) {
+          return CompanyAccessScreen(
+            onLogout: () => setState(() {
+              authenticated = false;
+              current = Section.feed;
+              selectedTalent = null;
+            }),
+          );
+        }
+        return _authenticatedBody(context);
+      },
+    );
+  }
+
+  Widget _authenticatedBody(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < 850;
 
@@ -522,7 +552,6 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
       case Section.feed:
         return FeedPage(
           foldableOpen: FoldableLayout.isOpen(context),
-          canPost: AccountStore.instance.isVerified,
           onHire: (name) {
             setState(() => selectedTalent = name);
           },
@@ -534,17 +563,44 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
         return const ProfilePage();
 
       case Section.jobs:
-        return JobsPage(search: searchController.text);
+        return JobsPage(
+          search: searchController.text,
+          initialProjects: _searchProjects,
+        );
+
+      case Section.search:
+        return SearchPage(
+          query: searchController.text,
+          onProfile: (name) => setState(() => selectedTalent = name),
+          onJobs: (query, projects) {
+            setState(() {
+              searchController.text = query;
+              current = Section.jobs;
+              selectedTalent = null;
+              _searchProjects = projects;
+            });
+          },
+        );
 
       case Section.hiring:
         return HiringPage(
+          onWorkspace: () => navigate(Section.workspace),
           onChoose: (name) {
             setState(() => selectedTalent = name);
           },
         );
 
+      case Section.workspace:
+        return const ProjectWorkspacePage();
+
+      case Section.business:
+        return CompanyBusinessDashboard(
+          onTalent: (name) => setState(() => selectedTalent = name),
+          onWorkspace: () => navigate(Section.workspace),
+        );
+
       case Section.messages:
-        return const MessagesPage();
+        return MessagesPage(onWorkspace: () => navigate(Section.workspace));
 
       case Section.notifications:
         return const NotificationsPage();

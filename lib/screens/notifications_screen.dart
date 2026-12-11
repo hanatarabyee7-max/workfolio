@@ -7,13 +7,14 @@ class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
 
   IconData _iconFor(String kind) => switch (kind) {
-        'like' => Icons.favorite_rounded,
-        'repost' => Icons.repeat_rounded,
-        'follow' => Icons.person_add_alt_1_rounded,
-        'comment' => Icons.mode_comment_rounded,
-        'comment_reaction' => Icons.add_reaction_rounded,
-        _ => Icons.notifications_rounded,
-      };
+    'like' => Icons.favorite_rounded,
+    'repost' => Icons.repeat_rounded,
+    'follow' => Icons.person_add_alt_1_rounded,
+    'comment' => Icons.mode_comment_rounded,
+    'comment_reply' => Icons.reply_rounded,
+    'comment_reaction' => Icons.add_reaction_rounded,
+    _ => Icons.notifications_rounded,
+  };
 
   String _timeAgo(DateTime time) {
     final elapsed = DateTime.now().difference(time);
@@ -78,7 +79,9 @@ class NotificationsPage extends StatelessWidget {
                       padding: const EdgeInsets.only(bottom: 10),
                       child: GlassSurface(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 10),
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
                         child: Material(
                           color: Colors.transparent,
                           child: ListTile(
@@ -98,11 +101,13 @@ class NotificationsPage extends StatelessWidget {
                                   TextSpan(
                                     text: appString(context, item.actor),
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.bold),
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                   TextSpan(
-                                      text:
-                                          ' ${appString(context, item.message)}'),
+                                    text:
+                                        ' ${appString(context, item.message)}',
+                                  ),
                                 ],
                               ),
                             ),

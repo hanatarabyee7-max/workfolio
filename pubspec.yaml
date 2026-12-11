@@ -11,6 +11,8 @@ dependencies:
     sdk: flutter
   shared_preferences: ^2.3.2
   image_picker: 1.2.2
+  file_picker: 10.3.10
+  web: ^1.1.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

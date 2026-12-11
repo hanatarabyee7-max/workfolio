@@ -1,6 +1,8 @@
 import 'dart:ui' show DisplayFeatureState, DisplayFeatureType, ImageFilter;
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import 'localized_text.dart';
 
 export 'localized_text.dart';
@@ -9,6 +11,9 @@ enum Section {
   feed,
   profile,
   jobs,
+  search,
+  workspace,
+  business,
   hiring,
   messages,
   notifications,
@@ -78,11 +83,7 @@ class _LiquidBackgroundPainter extends CustomPainter {
         end: Alignment.bottomRight,
         colors: dark
             ? const [Color(0xff0f357d), Color(0xff14294f), Color(0xff101722)]
-            : const [
-                Color(0xfff4f8fc),
-                Color(0xffe5eff8),
-                Color(0xfff8fbff),
-              ],
+            : const [Color(0xfff4f8fc), Color(0xffe5eff8), Color(0xfff8fbff)],
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, base);
 
@@ -466,13 +467,13 @@ class GlassSurface extends StatelessWidget {
             ),
             borderRadius: BorderRadius.circular(radius),
             border: Border.all(
-                color: Colors.white.withValues(alpha: dark ? .34 : .96),
+              color: Colors.white.withValues(alpha: dark ? .34 : .96),
             ),
-              boxShadow: [
+            boxShadow: [
               BoxShadow(
-                  color: navy.withValues(alpha: dark ? .22 : .10),
-                  blurRadius: 25,
-                  offset: const Offset(0, 9),
+                color: navy.withValues(alpha: dark ? .22 : .10),
+                blurRadius: 25,
+                offset: const Offset(0, 9),
               ),
             ],
           ),

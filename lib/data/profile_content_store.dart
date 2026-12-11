@@ -1,6 +1,9 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'account_store.dart';
 
 class ProfileContentEntry {
   const ProfileContentEntry({
@@ -12,6 +15,8 @@ class ProfileContentEntry {
     this.sourceId = '',
     this.pinned = false,
     this.imageBytes,
+    this.fileName,
+    this.fileBytes,
   });
 
   final String id;
@@ -22,6 +27,8 @@ class ProfileContentEntry {
   final String sourceId;
   final bool pinned;
   final Uint8List? imageBytes;
+  final String? fileName;
+  final Uint8List? fileBytes;
 
   ProfileContentEntry copyWith({bool? pinned}) => ProfileContentEntry(
     id: id,
@@ -32,6 +39,8 @@ class ProfileContentEntry {
     sourceId: sourceId,
     pinned: pinned ?? this.pinned,
     imageBytes: imageBytes,
+    fileName: fileName,
+    fileBytes: fileBytes,
   );
 
   Map<String, Object?> toJson() => {
@@ -43,6 +52,8 @@ class ProfileContentEntry {
     'sourceId': sourceId,
     'pinned': pinned,
     if (imageBytes != null) 'image': base64Encode(imageBytes!),
+    if (fileName != null) 'fileName': fileName,
+    if (fileBytes != null) 'file': base64Encode(fileBytes!),
   };
 
   factory ProfileContentEntry.fromJson(Map<String, dynamic> json) =>
@@ -54,6 +65,10 @@ class ProfileContentEntry {
         author: json['author'] as String? ?? '',
         sourceId: json['sourceId'] as String? ?? '',
         pinned: json['pinned'] as bool? ?? false,
+        fileName: json['fileName'] as String?,
+        fileBytes: json['file'] is String
+            ? base64Decode(json['file'] as String)
+            : null,
         imageBytes: json['image'] is String
             ? base64Decode(json['image'] as String)
             : null,
@@ -94,15 +109,25 @@ class ProfileContentStore extends ChangeNotifier {
     (entry) => entry.kind == 'repost' && entry.sourceId == sourceId,
   );
 
-  Future<void> addPost(String text) async {
+  Future<bool> addPost(String text) async {
+    if (!AccountStore.instance.canPublishSocialPosts || text.trim().isEmpty) {
+      return false;
+    }
+    final prefs = await SharedPreferences.getInstance();
     await _add(
       ProfileContentEntry(
         id: 'post-${DateTime.now().microsecondsSinceEpoch}',
         kind: 'post',
         text: text,
+        author: prefs.getString('profile_name') ?? 'Hanna N.',
       ),
     );
+    return true;
   }
+
+  Future<void> deletePost(String id) => _replace(
+    entries.where((entry) => entry.id != id || entry.kind != 'post').toList(),
+  );
 
   Future<void> setRepost({
     required String sourceId,
@@ -134,6 +159,8 @@ class ProfileContentStore extends ChangeNotifier {
     required String title,
     required String description,
     Uint8List? imageBytes,
+    String? fileName,
+    Uint8List? fileBytes,
   }) async {
     await _add(
       ProfileContentEntry(
@@ -142,6 +169,8 @@ class ProfileContentStore extends ChangeNotifier {
         title: title,
         text: description,
         imageBytes: imageBytes,
+        fileName: fileName,
+        fileBytes: fileBytes,
       ),
     );
   }
@@ -156,12 +185,13 @@ class ProfileContentStore extends ChangeNotifier {
   Future<void> _add(ProfileContentEntry entry) => _replace([entry, ...entries]);
 
   Future<void> _replace(List<ProfileContentEntry> next) async {
-    entries = List.unmodifiable(next);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(
+    final saved = await prefs.setStringList(
       _storageKey,
-      entries.map((entry) => jsonEncode(entry.toJson())).toList(),
+      next.map((entry) => jsonEncode(entry.toJson())).toList(),
     );
+    if (!saved) throw StateError('Could not save profile content');
+    entries = List.unmodifiable(next);
     notifyListeners();
   }
 }

@@ -3,6 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/common.dart';
 import 'settings/settings_detail_screens.dart';
+import '../data/individual_terms.dart';
+import 'individual_terms_screen.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
@@ -74,31 +76,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _open(Widget page) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
-  }
-
-  void _openSupportPopup(Widget page) {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 720,
-            maxHeight: MediaQuery.sizeOf(context).height * .88,
-          ),
-          child: GlassSurface(
-            radius: 26,
-            child: SizedBox(
-              height: MediaQuery.sizeOf(context).height * .88,
-              child: page,
-            ),
-          ),
-        ),
-      ),
+      builder: (_) => page,
     );
   }
 
@@ -255,6 +236,18 @@ class _SettingsPageState extends State<SettingsPage> {
                                 () => showAvailability = v,
                               ),
                             ),
+                            _divider(),
+                            _tile(
+                              Icons.privacy_tip_outlined,
+                              'Privacy Policy',
+                              'Private messages, reports and safety alerts',
+                              () => _open(
+                                const SettingsPopup(
+                                  title: 'Privacy Policy — Private Messages & Safety',
+                                  child: TermsSections(chatPrivacyTerms),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -375,27 +368,22 @@ class _SettingsPageState extends State<SettingsPage> {
                               Icons.help_outline,
                               labels.help,
                               labels.helpSub,
-                              () => _openSupportPopup(
-                                const HelpCenterScreen(arabic: false),
-                              ),
+                              () =>
+                                  _open(const HelpCenterScreen(arabic: false)),
                             ),
                             _divider(),
                             _tile(
                               Icons.feedback_outlined,
                               labels.feedback,
                               labels.feedbackSub,
-                              () => _openSupportPopup(
-                                const FeedbackScreen(arabic: false),
-                              ),
+                              () => _open(const FeedbackScreen(arabic: false)),
                             ),
                             _divider(),
                             _tile(
                               Icons.info_outline,
                               labels.about,
                               'Version 1.0.0',
-                              () => _openSupportPopup(
-                                const AboutScreen(arabic: false),
-                              ),
+                              () => _open(const AboutScreen(arabic: false)),
                             ),
                           ],
                         ),
@@ -500,9 +488,9 @@ class _SettingsPageState extends State<SettingsPage> {
   void _message(String title, String body) {
     showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: AppText(title),
-        content: AppText(body),
+      builder: (c) => SettingsPopup(
+        title: title,
+        child: AppText(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
@@ -521,9 +509,9 @@ class _SettingsPageState extends State<SettingsPage> {
   }) {
     showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: AppText(title),
-        content: AppText(message),
+      builder: (c) => SettingsPopup(
+        title: title,
+        child: AppText(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
@@ -717,8 +705,7 @@ class _SettingsLabels {
     logout: 'Log out',
     logoutTitle: 'Log out?',
     logoutMessage: 'Are you sure you want to log out of Workfolio?',
-    logoutBackend:
-        'Authentication is not connected yet. Connect the logout action to your backend to end the real session.',
+    logoutBackend: 'Authentication is not connected yet. Connect the logout action to your backend to end the real session.',
     deleteAccount: 'Delete account',
   );
 }

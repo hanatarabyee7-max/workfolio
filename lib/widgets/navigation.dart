@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../data/activity_store.dart';
+import '../data/account_store.dart';
 import 'common.dart';
 
 class TopBar extends StatelessWidget {
@@ -27,13 +28,13 @@ class TopBar extends StatelessWidget {
       Section.messages,
       'Messages',
       'Messages',
-      Icons.chat_bubble_outline_rounded
+      Icons.chat_bubble_outline_rounded,
     ),
     (
       Section.consultations,
       'Consult',
       'Consultations',
-      Icons.support_agent_rounded
+      Icons.support_agent_rounded,
     ),
   ];
 
@@ -42,8 +43,12 @@ class TopBar extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final width = MediaQuery.sizeOf(context).width;
     return Padding(
-      padding:
-          EdgeInsets.fromLTRB(compact ? 12 : 24, 12, compact ? 12 : 24, 10),
+      padding: EdgeInsets.fromLTRB(
+        compact ? 12 : 24,
+        12,
+        compact ? 12 : 24,
+        10,
+      ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(25),
         child: BackdropFilter(
@@ -101,15 +106,21 @@ class TopBar extends StatelessWidget {
                                   ),
                                 ),
                                 const Spacer(),
-                                _action(context, Icons.search_rounded, 'Search',
-                                    () => onSelect(Section.jobs), dark),
+                                _action(
+                                  context,
+                                  Icons.search_rounded,
+                                  'Search',
+                                  () => onSelect(Section.search),
+                                  dark,
+                                ),
                                 _notificationAction(context, dark),
                                 _action(
-                                    context,
-                                    Icons.settings_outlined,
-                                    'Settings',
-                                    () => onSelect(Section.settings),
-                                    dark),
+                                  context,
+                                  Icons.settings_outlined,
+                                  'Settings',
+                                  () => onSelect(Section.settings),
+                                  dark,
+                                ),
                                 const SizedBox(width: 5),
                                 _profileAction(context, 34),
                               ],
@@ -141,12 +152,22 @@ class TopBar extends StatelessWidget {
                             const SizedBox(width: 10),
                             _searchField(context, dark),
                           ] else
-                            _action(context, Icons.search_rounded, 'Search',
-                                () => onSelect(Section.jobs), dark),
+                            _action(
+                              context,
+                              Icons.search_rounded,
+                              'Search',
+                              () => onSelect(Section.search),
+                              dark,
+                            ),
                           const SizedBox(width: 5),
                           _notificationAction(context, dark),
-                          _action(context, Icons.settings_outlined, 'Settings',
-                              () => onSelect(Section.settings), dark),
+                          _action(
+                            context,
+                            Icons.settings_outlined,
+                            'Settings',
+                            () => onSelect(Section.settings),
+                            dark,
+                          ),
                           const SizedBox(width: 7),
                           _profileAction(context, 36),
                         ],
@@ -185,7 +206,16 @@ class TopBar extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final item in _items)
+            for (final item in [
+              if (AccountStore.instance.companySubscriptionActive)
+                (
+                  Section.business,
+                  'Business Suite',
+                  'Business Suite Pro',
+                  Icons.dashboard_outlined,
+                ),
+              ..._items,
+            ])
               _TopNavLink(
                 icon: item.$4,
                 label: compact ? item.$2 : item.$2,
@@ -200,58 +230,70 @@ class TopBar extends StatelessWidget {
       );
 
   Widget _searchField(BuildContext context, bool dark) => Container(
-        width: 190,
-        height: 40,
-        decoration: BoxDecoration(
-          color: (dark ? const Color(0xff101722) : Colors.white)
-              .withValues(alpha: .28),
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(
-              color: (dark ? Colors.white : navy).withValues(alpha: .09)),
+    width: 190,
+    height: 40,
+    decoration: BoxDecoration(
+      color: (dark ? const Color(0xff101722) : Colors.white).withValues(
+        alpha: .28,
+      ),
+      borderRadius: BorderRadius.circular(15),
+      border: Border.all(
+        color: (dark ? Colors.white : navy).withValues(alpha: .09),
+      ),
+    ),
+    child: TextField(
+      controller: search,
+      onSubmitted: (_) => onSelect(Section.search),
+      textAlignVertical: TextAlignVertical.center,
+      decoration: InputDecoration(
+        prefixIcon: Icon(
+          Icons.search_rounded,
+          size: 19,
+          color: dark ? sky : navy.withValues(alpha: .62),
         ),
-        child: TextField(
-          controller: search,
-          onSubmitted: (_) => onSelect(Section.jobs),
-          textAlignVertical: TextAlignVertical.center,
-          decoration: InputDecoration(
-            prefixIcon: Icon(Icons.search_rounded,
-                size: 19, color: dark ? sky : navy.withValues(alpha: .62)),
-            prefixIconConstraints:
-                const BoxConstraints(minWidth: 48, minHeight: 40),
-            hintText: appString(context, 'Search Workfolio'),
-            hintStyle: TextStyle(
-                fontSize: 12,
-                color: dark
-                    ? canvas.withValues(alpha: .6)
-                    : ink.withValues(alpha: .6)),
-            border: InputBorder.none,
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(vertical: 0),
-          ),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 48,
+          minHeight: 40,
         ),
-      );
+        hintText: appString(context, 'Search Workfolio'),
+        hintStyle: TextStyle(
+          fontSize: 12,
+          color: dark
+              ? canvas.withValues(alpha: .6)
+              : ink.withValues(alpha: .6),
+        ),
+        border: InputBorder.none,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 0),
+      ),
+    ),
+  );
 
-  Widget _action(BuildContext context, IconData icon, String tooltip,
-          VoidCallback onTap, bool dark) =>
-      IconButton(
-        tooltip: appString(context, tooltip),
-        visualDensity: VisualDensity.compact,
-        onPressed: onTap,
-        icon: Icon(icon, size: 20, color: dark ? sky : navy),
-      );
+  Widget _action(
+    BuildContext context,
+    IconData icon,
+    String tooltip,
+    VoidCallback onTap,
+    bool dark,
+  ) => IconButton(
+    tooltip: appString(context, tooltip),
+    visualDensity: VisualDensity.compact,
+    onPressed: onTap,
+    icon: Icon(icon, size: 20, color: dark ? sky : navy),
+  );
 
   Widget _profileAction(BuildContext context, double size) => Tooltip(
-        message: appString(context, 'My profile'),
-        child: Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          child: InkWell(
-            onTap: () => onSelect(Section.profile),
-            customBorder: const CircleBorder(),
-            child: Avatar(initials: 'HN', size: size),
-          ),
-        ),
-      );
+    message: appString(context, 'My profile'),
+    child: Material(
+      color: Colors.transparent,
+      shape: const CircleBorder(),
+      child: InkWell(
+        onTap: () => onSelect(Section.profile),
+        customBorder: const CircleBorder(),
+        child: Avatar(initials: 'HN', size: size),
+      ),
+    ),
+  );
 
   Widget _notificationAction(BuildContext context, bool dark) =>
       ValueListenableBuilder<List<ActivityNotification>>(
@@ -308,68 +350,70 @@ class _TopNavLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tooltip(
-        message: appString(context, tooltip),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: AnimatedScale(
-            scale: active ? 1.03 : 1,
-            duration: const Duration(milliseconds: 190),
-            curve: Curves.easeOut,
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: onTap,
+    message: appString(context, tooltip),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: AnimatedScale(
+        scale: active ? 1.03 : 1,
+        duration: const Duration(milliseconds: 190),
+        curve: Curves.easeOut,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(15),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: EdgeInsets.symmetric(
+                horizontal: label.isEmpty
+                    ? (compact ? 12 : 11)
+                    : compact
+                    ? 10
+                    : 9,
+                vertical: 9,
+              ),
+              decoration: BoxDecoration(
+                color: active
+                    ? (dark
+                          ? sky.withValues(alpha: .16)
+                          : navy.withValues(alpha: .08))
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(15),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  padding: EdgeInsets.symmetric(
-                      horizontal: label.isEmpty
-                          ? (compact ? 12 : 11)
-                          : compact
-                              ? 10
-                              : 9,
-                      vertical: 9),
-                  decoration: BoxDecoration(
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: compact ? 16 : 15,
                     color: active
-                        ? (dark
-                            ? sky.withValues(alpha: .16)
-                            : navy.withValues(alpha: .08))
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(15),
+                        ? (dark ? sky : navy)
+                        : (dark
+                              ? canvas.withValues(alpha: .78)
+                              : ink.withValues(alpha: .76)),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(icon,
-                          size: compact ? 16 : 15,
-                          color: active
-                              ? (dark ? sky : navy)
-                              : (dark
+                  if (label.isNotEmpty) ...[
+                    const SizedBox(width: 5),
+                    AppText(
+                      label,
+                      style: TextStyle(
+                        fontSize: compact ? 11 : 10.5,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        color: active
+                            ? (dark ? canvas : navy)
+                            : (dark
                                   ? canvas.withValues(alpha: .78)
-                                  : ink.withValues(alpha: .76))),
-                      if (label.isNotEmpty) ...[
-                        const SizedBox(width: 5),
-                        AppText(
-                          label,
-                          style: TextStyle(
-                            fontSize: compact ? 11 : 10.5,
-                            fontWeight:
-                                active ? FontWeight.w700 : FontWeight.w500,
-                            color: active
-                                ? (dark ? canvas : navy)
-                                : (dark
-                                    ? canvas.withValues(alpha: .78)
-                                    : ink.withValues(alpha: .82)),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+                                  : ink.withValues(alpha: .82)),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
