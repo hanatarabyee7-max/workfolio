@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/common.dart';
 import '../data/account_store.dart';
+import '../data/preview_social_store.dart';
 import 'payments_screen.dart';
 import 'opportunity_form.dart';
 
@@ -36,9 +37,12 @@ class _HiringPageState extends State<HiringPage> {
   ];
 
   List<(String, String, String, String)> get filteredFreelancers {
-    if (selectedSpecialty == 'All') return freelancers;
+    final available = freelancers.where(
+      (person) => !PreviewSocialStore.instance.isBlocked(person.$1),
+    );
+    if (selectedSpecialty == 'All') return available.toList();
 
-    return freelancers.where((person) {
+    return available.where((person) {
       final role = person.$2.toLowerCase();
 
       switch (selectedSpecialty) {

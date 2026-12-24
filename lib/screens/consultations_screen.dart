@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 import '../widgets/common.dart';
 
 class Consultation {
@@ -20,7 +21,9 @@ class Consultation {
 }
 
 class ConsultationsPage extends StatefulWidget {
-  const ConsultationsPage({super.key});
+  const ConsultationsPage({super.key, this.initialView, this.onViewChanged});
+  final String? initialView;
+  final ValueChanged<String?>? onViewChanged;
   @override
   State<ConsultationsPage> createState() => _ConsultationsPageState();
 }
@@ -49,7 +52,40 @@ class _ConsultationsPageState extends State<ConsultationsPage> {
   Consultation? selected;
 
   @override
+  void initState() {
+    super.initState();
+    _applyView(widget.initialView);
+  }
+
+  @override
+  void didUpdateWidget(covariant ConsultationsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialView != widget.initialView) {
+      _applyView(widget.initialView);
+    }
+  }
+
+  void _applyView(String? value) {
+    admin = value == 'team' || (value?.startsWith('team-detail-') ?? false);
+    final index = int.tryParse((value ?? '').split('-').last);
+    selected = index != null && index >= 0 && index < items.length
+        ? items[index] : null;
+  }
+
+  String? get _view {
+    final item = selected;
+    if (item == null) return admin ? 'team' : null;
+    return '${admin ? 'team-' : ''}detail-${items.indexOf(item)}';
+  }
+
+  void _changeView(VoidCallback change) {
+    setState(change);
+    widget.onViewChanged?.call(_view);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    registerHistoryReplayer(context, 'new-consultation', (_) => _newConsultation());
     if (selected != null) return _details(selected!);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(28),
@@ -95,7 +131,7 @@ class _ConsultationsPageState extends State<ConsultationsPage> {
                     ),
                   ),
                   OutlinedButton.icon(
-                    onPressed: () => setState(() {
+                    onPressed: () => _changeView(() {
                       admin = !admin;
                       filter = null;
                     }),
@@ -198,7 +234,7 @@ class _ConsultationsPageState extends State<ConsultationsPage> {
             const Icon(Icons.chevron_right, size: 19),
           ],
         ),
-        onTap: () => setState(() => selected = item),
+        onTap: () => _changeView(() => selected = item),
       ),
     ),
   );
@@ -230,7 +266,7 @@ class _ConsultationsPageState extends State<ConsultationsPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 TextButton.icon(
-                  onPressed: () => setState(() => selected = null),
+                  onPressed: () => _changeView(() => selected = null),
                   icon: const Icon(Icons.arrow_back),
                   label: AppText(admin ? 'Dashboard' : 'My consultations'),
                 ),
@@ -410,11 +446,12 @@ class _ConsultationsPageState extends State<ConsultationsPage> {
     ),
   );
   Future<void> _newConsultation() async {
-    final result = await showDialog<Consultation>(
+    final result = await showHistoryDialog<Consultation>(
+      historyName: 'new-consultation',
       context: context,
       builder: (_) => const _NewDialog(),
     );
-    if (result != null) setState(() => items.add(result));
+    if (result != null && mounted) setState(() => items.add(result));
   }
 
   String _date(DateTime d) =>

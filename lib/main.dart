@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'navigation/history_routes.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
@@ -6,6 +7,9 @@ import 'package:image_picker/image_picker.dart';
 import 'data/activity_store.dart';
 import 'data/post_comment_store.dart';
 import 'data/account_store.dart';
+import 'data/preview_social_store.dart';
+import 'navigation/workfolio_router.dart';
+import 'screens/settings/privacy_popups.dart';
 import 'data/profile_content_store.dart';
 import 'data/opportunity_store.dart';
 import 'widgets/common.dart';
@@ -32,6 +36,7 @@ Future<void> main() async {
   await ActivityStore.instance.initialize();
   await PostCommentStore.instance.initialize();
   await AccountStore.instance.initialize();
+  await PreviewSocialStore.instance.initialize(AccountStore.instance.accountEmail);
   await ProfileContentStore.instance.initialize();
   await OpportunityStore.instance.initialize();
 
@@ -65,6 +70,26 @@ class _WorkfolioAppState extends State<WorkfolioApp> {
   late String _language = widget.initialLanguage;
   late bool _darkMode = widget.initialDarkMode;
 
+  late final WorkfolioRouterDelegate _router = WorkfolioRouterDelegate(
+    homeBuilder: (location) => WorkfolioHome(
+      textScale: _textScale,
+      language: _language,
+      onLanguageChanged: _setLanguage,
+      onTextScaleChanged: _setTextScale,
+      darkMode: _darkMode,
+      onDarkModeChanged: _setDarkMode,
+      location: location,
+      onLocationChanged: _router.open,
+      onAuthenticationChanged: _router.authenticationChanged,
+    ),
+  );
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
+
   void _setDarkMode(bool darkMode) {
     setState(() => _darkMode = darkMode);
     SharedPreferences.getInstance().then(
@@ -90,7 +115,9 @@ class _WorkfolioAppState extends State<WorkfolioApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return MaterialApp.router(
+      routerDelegate: _router,
+      routeInformationParser: const WorkfolioRouteParser(),
       title: 'Workfolio',
       debugShowCheckedModeBanner: false,
       themeAnimationDuration: Duration.zero,
@@ -205,14 +232,7 @@ class _WorkfolioAppState extends State<WorkfolioApp> {
         ).copyWith(textScaler: TextScaler.linear(_textScale)),
         child: child ?? const SizedBox.shrink(),
       ),
-      home: WorkfolioHome(
-        textScale: _textScale,
-        language: _language,
-        onLanguageChanged: _setLanguage,
-        onTextScaleChanged: _setTextScale,
-        darkMode: _darkMode,
-        onDarkModeChanged: _setDarkMode,
-      ),
+
     );
   }
 }
@@ -226,8 +246,14 @@ class WorkfolioHome extends StatefulWidget {
     required this.onTextScaleChanged,
     required this.darkMode,
     required this.onDarkModeChanged,
+    this.location,
+    this.onLocationChanged,
+    this.onAuthenticationChanged,
   });
 
+  final WorkfolioLocation? location;
+  final ValueChanged<WorkfolioLocation>? onLocationChanged;
+  final ValueChanged<bool>? onAuthenticationChanged;
   final double textScale;
   final String language;
   final ValueChanged<String> onLanguageChanged;
@@ -244,24 +270,90 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
   Section current = Section.feed;
   String? selectedTalent;
   bool _searchProjects = false;
+  String? _subview;
 
   final searchController = TextEditingController();
 
-  void navigate(Section section) {
-    setState(() {
-      current = section;
-      if (section == Section.jobs) _searchProjects = false;
-      selectedTalent = null;
-    });
+  @override
+  void initState() {
+    super.initState();
+    final location = widget.location;
+    if (location != null) _applyLocation(location);
   }
 
-  void _onAuthenticated() {
+  @override
+  void didUpdateWidget(covariant WorkfolioHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final location = widget.location;
+    if (location != null && location != oldWidget.location) {
+      _applyLocation(location);
+    }
+  }
+
+  void _applyLocation(WorkfolioLocation location) {
+    current = location.section;
+    selectedTalent = location.talentId;
+    _searchProjects = location.projects;
+    _subview = location.subview;
+    if (searchController.text != location.query) {
+      searchController.text = location.query;
+    }
+  }
+
+  void _go(WorkfolioLocation location) {
+    if (!mounted) return;
+    if (location.section == Section.business &&
+        !AccountStore.instance.companySubscriptionActive) return;
+    setState(() => _applyLocation(location));
+    widget.onLocationChanged?.call(location);
+  }
+
+  void navigate(Section section) => _go(WorkfolioLocation(
+    section: section, query: searchController.text,
+  ));
+
+  void _setSubview(String? view) => _go(WorkfolioLocation(
+    section: current, query: searchController.text,
+    projects: _searchProjects, subview: view,
+  ));
+
+  void _openTalent(String name) => _go(WorkfolioLocation(
+    section: current, talentId: name, query: searchController.text,
+    projects: _searchProjects, subview: _subview,
+  ));
+
+  void _closeTalent() => _go(WorkfolioLocation(
+    section: current, query: searchController.text, projects: _searchProjects,
+    subview: _subview,
+    popup: current == Section.settings && widget.onLocationChanged != null
+        ? SettingsPrivacyPopup.savedTalent : null,
+  ));
+
+  void _openPrivacyPopup(SettingsPrivacyPopup popup) => _go(
+    WorkfolioLocation(section: Section.settings, popup: popup),
+  );
+
+  void _signedOut() {
+    if (!mounted) return;
+    setState(() {
+      authenticated = false;
+      _applyLocation(const WorkfolioLocation(login: true));
+    });
+    final changed = widget.onAuthenticationChanged;
+    if (changed != null) Router.neglect(context, () => changed(false));
+  }
+
+  Future<void> _onAuthenticated() async {
+    await PreviewSocialStore.instance.initialize(AccountStore.instance.accountEmail);
+    if (!mounted) return;
     setState(() {
       authenticated = true;
       if (AccountStore.instance.accountType == 'Company') {
         current = Section.business;
       }
     });
+    final changed = widget.onAuthenticationChanged;
+    if (changed != null) Router.neglect(context, () => changed(true));
     if (AccountStore.instance.accountType == 'Company') return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !AccountStore.instance.isVerified) {
@@ -272,7 +364,8 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
 
   Future<void> _showVerificationPending() async {
     final account = AccountStore.instance;
-    final goToProfile = await showDialog<bool>(
+    final goToProfile = await showHistoryDialog<bool>(
+      historyName: 'identity-verification',
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
@@ -295,7 +388,7 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
               } else {
                 await account.saveIdentityPhoto(bytes);
               }
-              refreshDialog(() {});
+              if (dialogContext.mounted) refreshDialog(() {});
             } catch (_) {
               if (dialogContext.mounted) {
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
@@ -310,6 +403,7 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
           }
 
           return Dialog(
+            key: const ValueKey('identity-verification-popup'),
             backgroundColor: Colors.transparent,
             elevation: 0,
             insetPadding: const EdgeInsets.symmetric(
@@ -319,8 +413,9 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 620, maxHeight: 680),
               child: Container(
+                key: const ValueKey('identity-verification-surface'),
                 width: double.infinity,
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(isPhone(context) ? 18 : 24),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(26),
                   gradient: LinearGradient(
@@ -478,13 +573,9 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
     if (goToProfile == true && mounted) navigate(Section.profile);
   }
 
-  void searchForSkill(String skill) {
-    setState(() {
-      current = Section.jobs;
-      selectedTalent = null;
-      searchController.text = skill;
-    });
-  }
+  void searchForSkill(String skill) => _go(WorkfolioLocation(
+    section: Section.jobs, query: skill,
+  ));
 
   @override
   void dispose() {
@@ -498,6 +589,10 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
       return LoginScreen(
         isDark: widget.darkMode,
         onAuthenticated: _onAuthenticated,
+        initialCreatingAccount: _subview == 'signup',
+        onModeChanged: (signup) => _go(WorkfolioLocation(
+          login: true, subview: signup ? 'signup' : null,
+        )),
       );
     }
     return ListenableBuilder(
@@ -505,11 +600,7 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
       builder: (context, _) {
         if (!AccountStore.instance.canEnterAccount) {
           return CompanyAccessScreen(
-            onLogout: () => setState(() {
-              authenticated = false;
-              current = Section.feed;
-              selectedTalent = null;
-            }),
+            onLogout: _signedOut,
           );
         }
         return _authenticatedBody(context);
@@ -591,7 +682,7 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
       return TalentProfile(
         name: selectedTalent!,
         onMessage: () => navigate(Section.messages),
-        onBack: () => setState(() => selectedTalent = null),
+        onBack: _closeTalent,
       );
     }
 
@@ -599,55 +690,64 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
       case Section.feed:
         return FeedPage(
           foldableOpen: FoldableLayout.isOpen(context),
-          onHire: (name) {
-            setState(() => selectedTalent = name);
-          },
+          onHire: _openTalent,
           onJobs: () => navigate(Section.jobs),
           onSkillTap: searchForSkill,
+          initialFollowing: _subview == 'following',
+          onFollowingChanged: (following) => _setSubview(following ? 'following' : null),
         );
 
       case Section.profile:
-        return const ProfilePage();
+        return ProfilePage(
+          initialPhotos: _subview != 'files',
+          onMediaChanged: (photos) => _setSubview(photos ? null : 'files'),
+        );
 
       case Section.jobs:
         return JobsPage(
           search: searchController.text,
           initialProjects: _searchProjects,
+          onProjectsChanged: (projects, query) => _go(
+            WorkfolioLocation(section: Section.jobs, projects: projects, query: query),
+          ),
         );
 
       case Section.search:
         return SearchPage(
           query: searchController.text,
-          onProfile: (name) => setState(() => selectedTalent = name),
-          onJobs: (query, projects) {
-            setState(() {
-              searchController.text = query;
-              current = Section.jobs;
-              selectedTalent = null;
-              _searchProjects = projects;
-            });
-          },
+          onProfile: _openTalent,
+          initialCategory: _subview,
+          onCategoryChanged: _setSubview,
+          onJobs: (query, projects) => _go(WorkfolioLocation(
+            section: Section.jobs, query: query, projects: projects,
+          )),
         );
 
       case Section.hiring:
         return HiringPage(
           onWorkspace: () => navigate(Section.workspace),
-          onChoose: (name) {
-            setState(() => selectedTalent = name);
-          },
+          onChoose: _openTalent,
         );
 
       case Section.workspace:
-        return const ProjectWorkspacePage();
+        return ProjectWorkspacePage(
+          initialView: _subview,
+          onViewChanged: _setSubview,
+        );
 
       case Section.business:
         return CompanyBusinessDashboard(
-          onTalent: (name) => setState(() => selectedTalent = name),
+          onTalent: _openTalent,
           onWorkspace: () => navigate(Section.workspace),
         );
 
       case Section.messages:
-        return MessagesPage(onWorkspace: () => navigate(Section.workspace));
+        return MessagesPage(
+          onWorkspace: () => navigate(Section.workspace),
+          initialThread: (_subview?.startsWith('thread-') ?? false)
+              ? int.tryParse(_subview!.substring(7)) : null,
+          onThreadChanged: (index) => _setSubview(index == null ? null : 'thread-$index'),
+        );
 
       case Section.notifications:
         return const NotificationsPage();
@@ -660,10 +760,11 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
           onTextScaleChanged: widget.onTextScaleChanged,
           darkMode: widget.darkMode,
           onDarkModeChanged: widget.onDarkModeChanged,
+          onPrivacyPopup: widget.onLocationChanged == null ? null : _openPrivacyPopup,
         );
 
       case Section.consultations:
-        return const ConsultationsPage();
+        return ConsultationsPage(initialView: _subview, onViewChanged: _setSubview);
     }
   }
 }

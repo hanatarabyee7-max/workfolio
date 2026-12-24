@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 
 import '../data/account_store.dart';
 import '../data/payment_data.dart';
@@ -6,7 +7,9 @@ import '../data/business_suite.dart';
 import '../widgets/common.dart';
 
 Future<void> openPaymentCheckout(BuildContext context, PaymentQuote quote) =>
-    showDialog<void>(
+    showHistoryDialog<void>(
+      historyName: 'payment-checkout',
+      standalone: true,
       context: context,
       builder: (_) => PaymentCheckoutDialog(quote: quote),
     );

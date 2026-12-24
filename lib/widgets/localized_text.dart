@@ -125,6 +125,25 @@ String? _dynamicArabic(String value) {
 }
 
 const Map<String, String> _arabic = {
+  'Blocked users': 'المستخدمون المحظورون',
+  'People you blocked': 'الأشخاص الذين حظرتهم',
+  'Saved talent': 'المواهب المحفوظة',
+  'Profiles you saved': 'الملفات التي حفظتها',
+  'Saved posts': 'المنشورات المحفوظة',
+  'Posts you saved': 'المنشورات التي حفظتها',
+  'Local preview — changes are saved on this device only.': 'نسخة تجريبية محلية — تُحفظ التعديلات على هذا الجهاز فقط.',
+  'You have not blocked anyone.': 'لم تحظر أي شخص.',
+  'No saved talent yet.': 'لا توجد مواهب محفوظة بعد.',
+  'No saved posts yet.': 'لا توجد منشورات محفوظة بعد.',
+  'Unblock': 'إلغاء الحظر',
+  'Block': 'حظر',
+  'Saved': 'تم الحفظ',
+  'Remove saved talent': 'إزالة الموهبة من المحفوظات',
+  'Block user?': 'حظر المستخدم؟',
+  'This hides the user in the local preview only. Live blocking requires the backend.': 'يخفي هذا المستخدم في النسخة التجريبية المحلية فقط. الحظر الفعلي يتطلب الخادم.',
+  'This user is blocked in the local preview.': 'هذا المستخدم محظور في النسخة التجريبية المحلية.',
+  'Unblock this user before sending a message.': 'ألغِ حظر المستخدم قبل إرسال رسالة.',
+
   'Feed': 'الرئيسية',
   'Home': 'الرئيسية',
   'Jobs': 'الوظائف',
@@ -339,7 +358,6 @@ const Map<String, String> _arabic = {
   'Selected work': 'أعمال مختارة',
   'Message': 'مراسلة',
   'Save': 'حفظ',
-  'Saved': 'محفوظ',
   'Share': 'مشاركة',
   'Edit profile': 'تعديل الملف الشخصي',
   'Portfolio': 'معرض الأعمال',

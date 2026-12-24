@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 import 'package:flutter/services.dart';
 
 import '../data/activity_store.dart';
 import '../data/account_store.dart';
 import '../data/profile_content_store.dart';
+import '../data/preview_social_store.dart';
 import '../widgets/post_comments.dart';
 import '../widgets/common.dart';
 import '../widgets/post_translation.dart';
@@ -17,6 +19,8 @@ class FeedPage extends StatefulWidget {
     required this.onSkillTap,
     this.foldableOpen = false,
     this.canPost = true,
+    this.initialFollowing = false,
+    this.onFollowingChanged,
   });
 
   final ValueChanged<String> onHire;
@@ -24,16 +28,26 @@ class FeedPage extends StatefulWidget {
   final ValueChanged<String> onSkillTap;
   final bool foldableOpen;
   final bool canPost;
+  final bool initialFollowing;
+  final ValueChanged<bool>? onFollowingChanged;
 
   @override
   State<FeedPage> createState() => _FeedPageState();
 }
 
 class _FeedPageState extends State<FeedPage> {
-  bool followingOnly = false;
+  late bool followingOnly = widget.initialFollowing;
+
+  @override
+  void didUpdateWidget(covariant FeedPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialFollowing != oldWidget.initialFollowing) {
+      followingOnly = widget.initialFollowing;
+    }
+  }
   bool get _canPost =>
       widget.canPost && AccountStore.instance.canPublishSocialPosts;
-  final Set<String> savedPosts = {};
+  final _social = PreviewSocialStore.instance;
 
   void showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -50,7 +64,8 @@ class _FeedPageState extends State<FeedPage> {
       showMessage(AccountStore.instance.postRestrictionMessage);
       return;
     }
-    final result = await showDialog<String>(
+    final result = await showHistoryDialog<String>(
+      historyName: 'create-feed-post',
       context: context,
       builder: (_) => const _CreatePostDialog(),
     );
@@ -78,15 +93,17 @@ class _FeedPageState extends State<FeedPage> {
 
   @override
   Widget build(BuildContext context) {
+    registerHistoryReplayer(context, 'create-feed-post', (_) => createPost());
     return ListenableBuilder(
       listenable: Listenable.merge([
         ActivityStore.instance.followedProfiles,
         AccountStore.instance,
         ProfileContentStore.instance,
+        _social,
       ]),
       builder: (context, _) {
         final entries = ProfileContentStore.instance.entries
-            .where((entry) => entry.kind == 'post')
+            .where((entry) => entry.kind == 'post' && !_social.isBlocked(entry.author))
             .toList();
         Widget post(int index) {
           final entry = entries[index];
@@ -99,6 +116,7 @@ class _FeedPageState extends State<FeedPage> {
               content: entry.text,
               onDelete: () async {
                 await ProfileContentStore.instance.deletePost(entry.id);
+                await _social.removePost(entry.id);
                 if (mounted) showMessage('Post deleted');
               },
             ),
@@ -137,8 +155,10 @@ class _FeedPageState extends State<FeedPage> {
                 ButtonSegment(value: true, label: AppText('Following')),
               ],
               selected: {followingOnly},
-              onSelectionChanged: (values) =>
-                  setState(() => followingOnly = values.first),
+              onSelectionChanged: (values) {
+                setState(() => followingOnly = values.first);
+                widget.onFollowingChanged?.call(followingOnly);
+              },
             ),
             const SizedBox(height: 16),
           ],
@@ -166,25 +186,21 @@ class _FeedPageState extends State<FeedPage> {
                   ),
                 ),
               ),
-            if (!followingOnly ||
-                ActivityStore.instance.isFollowing('Sara Mohamed'))
+            if (!_social.isBlocked('Sara Mohamed') &&
+                (!followingOnly || ActivityStore.instance.isFollowing('Sara Mohamed')))
               PostCard(
                 onJobs: widget.onJobs,
-                saved: savedPosts.contains('sara'),
-                onSave: () {
-                  setState(() {
-                    if (savedPosts.contains('sara')) {
-                      savedPosts.remove('sara');
-                    } else {
-                      savedPosts.add('sara');
-                    }
-                  });
-                },
+                saved: _social.isPostSaved('sara-post'),
+                onSave: () => _social.togglePost(const SavedPreviewPost(
+                  id: 'sara-post',
+                  author: 'Sara Mohamed',
+                  text: 'A little look at a brand refresh I wrapped up this week ✨ The goal was to make a neighborhood coffee shop feel warm, familiar, and just a bit unexpected.',
+                )),
                 onMessage: showMessage,
               ),
             const SizedBox(height: 16),
-            if (!followingOnly ||
-                ActivityStore.instance.isFollowing('Ahmed Mostafa'))
+            if (!_social.isBlocked('Ahmed Mostafa') &&
+                (!followingOnly || ActivityStore.instance.isFollowing('Ahmed Mostafa')))
               ProjectPost(onHire: widget.onHire, onMessage: showMessage),
           ],
         );
@@ -541,6 +557,21 @@ class NewPostCard extends StatelessWidget {
                 ),
               ),
               PostCommentsButton(postId: postId, postAuthor: postAuthor),
+              ListenableBuilder(
+                listenable: PreviewSocialStore.instance,
+                builder: (context, _) {
+                  final store = PreviewSocialStore.instance;
+                  return IconButton(
+                    tooltip: appString(context, store.isPostSaved(postId)
+                        ? 'Unsave post' : 'Save post'),
+                    icon: Icon(store.isPostSaved(postId)
+                        ? Icons.bookmark : Icons.bookmark_border),
+                    onPressed: () => store.togglePost(SavedPreviewPost(
+                      id: postId, author: postAuthor, text: content,
+                    )),
+                  );
+                },
+              ),
             ],
           ),
         ],
@@ -949,6 +980,23 @@ class _ProjectPostState extends State<ProjectPost> {
                 icon: Icon(Icons.repeat_rounded, color: reposted ? sky : null),
                 label: AppText(reposted ? 'Reposted' : 'Repost'),
               ),
+              const Spacer(),
+              ListenableBuilder(
+                listenable: PreviewSocialStore.instance,
+                builder: (context, _) {
+                  final store = PreviewSocialStore.instance;
+                  return IconButton(
+                    tooltip: appString(context, store.isPostSaved('ahmed-post')
+                        ? 'Unsave post' : 'Save post'),
+                    icon: Icon(store.isPostSaved('ahmed-post')
+                        ? Icons.bookmark : Icons.bookmark_border),
+                    onPressed: () => store.togglePost(const SavedPreviewPost(
+                      id: 'ahmed-post', author: 'Ahmed Mostafa',
+                      text: 'We’re looking for a creative mind to help us shape the visual identity of our new product. Remote and flexible. Know someone great?',
+                    )),
+                  );
+                },
+              ),
             ],
           ),
           const Padding(
@@ -1086,6 +1134,7 @@ class TalentCard extends StatelessWidget {
             ('YK', 'Youssef Khaled', 'Illustrator'),
             ('LN', 'Layla Nabil', 'Motion Designer'),
           ])
+            if (!PreviewSocialStore.instance.isBlocked(p.$2))
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: InkWell(
@@ -1136,7 +1185,9 @@ class TalentCard extends StatelessWidget {
               ),
             ),
           TextButton(
-            onPressed: () => onHire('Mariam Hassan'),
+            onPressed: PreviewSocialStore.instance.isBlocked('Mariam Hassan')
+                ? null
+                : () => onHire('Mariam Hassan'),
             child: const AppText('See all talent →'),
           ),
         ],

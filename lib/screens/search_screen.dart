@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/app_data.dart';
+import '../data/preview_social_store.dart';
 import '../data/profile_content_store.dart';
 import '../data/opportunity_store.dart';
 import '../widgets/common.dart';
@@ -10,10 +11,14 @@ class SearchPage extends StatefulWidget {
     required this.query,
     required this.onProfile,
     required this.onJobs,
+    this.initialCategory,
+    this.onCategoryChanged,
   });
   final String query;
   final ValueChanged<String> onProfile;
   final void Function(String, bool) onJobs;
+  final String? initialCategory;
+  final ValueChanged<String?>? onCategoryChanged;
   @override
   State<SearchPage> createState() => _SearchPageState();
 }
@@ -21,9 +26,24 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage>
     with SearchRefresh<SearchPage> {
   late final _search = TextEditingController(text: widget.query);
-  String category = 'All';
+  static const _categories = ['All', 'Professionals', 'Companies', 'Jobs', 'Projects', 'Posts'];
+  String _category(String? slug) => _categories.firstWhere(
+    (value) => value.toLowerCase() == slug, orElse: () => 'All',
+  );
+  late String category = _category(widget.initialCategory);
   bool matches(String content) =>
       content.toLowerCase().contains(_search.text.trim().toLowerCase());
+  @override
+  void didUpdateWidget(covariant SearchPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.query != oldWidget.query) {
+      _search.text = widget.query;
+    }
+    if (widget.initialCategory != oldWidget.initialCategory) {
+      category = _category(widget.initialCategory);
+    }
+  }
+
   @override
   void dispose() {
     _search.dispose();
@@ -34,7 +54,7 @@ class _SearchPageState extends State<SearchPage>
   Widget build(BuildContext context) {
     final people = profilesData.entries
         .where(
-          (item) => matches('${item.key} ${item.value.$1} ${item.value.$2}'),
+          (item) => !PreviewSocialStore.instance.isBlocked(item.key) && matches('${item.key} ${item.value.$1} ${item.value.$2}'),
         )
         .toList();
     final jobs = [...jobsData, ...recentJobs]
@@ -79,7 +99,10 @@ class _SearchPageState extends State<SearchPage>
                 ChoiceChip(
                   label: AppText(name),
                   selected: category == name,
-                  onSelected: (_) => setState(() => category = name),
+                  onSelected: (_) {
+                    setState(() => category = name);
+                    widget.onCategoryChanged?.call(name == 'All' ? null : name.toLowerCase());
+                  },
                 ),
             ],
           ),
@@ -129,11 +152,11 @@ class _SearchPageState extends State<SearchPage>
             ),
             for (final item
                 in ProfileContentStore.instance.activityEntries.where(
-                  (entry) => matches(entry.text),
+                  (entry) => !PreviewSocialStore.instance.isBlocked(entry.author) && matches(entry.text),
                 ))
               CardBox(child: AppText(item.text)),
             if (!ProfileContentStore.instance.activityEntries.any(
-              (entry) => matches(entry.text),
+              (entry) => !PreviewSocialStore.instance.isBlocked(entry.author) && matches(entry.text),
             ))
               const AppText('No local posts found.'),
             const SizedBox(height: 16),

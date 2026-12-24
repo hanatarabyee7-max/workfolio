@@ -39,6 +39,10 @@ void main() {
           for (final label in [
             'Personal information',
             'Password and security',
+            'Blocked users',
+            'Saved talent',
+            'Saved posts',
+            'Privacy Policy',
             'Help center',
             'Send feedback',
             'About Workfolio',

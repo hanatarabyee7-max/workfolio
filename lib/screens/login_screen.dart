@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 
 import '../data/account_store.dart';
 import '../data/login_dance_audio.dart';
@@ -11,11 +12,15 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
     required this.onAuthenticated,
+    this.initialCreatingAccount = false,
+    this.onModeChanged,
     this.isDark = false,
     this.danceAudio,
   });
 
   final VoidCallback onAuthenticated;
+  final bool initialCreatingAccount;
+  final ValueChanged<bool>? onModeChanged;
   final bool isDark;
   final DanceAudio? danceAudio;
 
@@ -35,7 +40,15 @@ class _LoginScreenState extends State<LoginScreen>
   final _passwordFocus = FocusNode();
   final _shapePointers = <int>{};
   late final DanceAudio _danceAudio = widget.danceAudio ?? createDanceAudio();
-  bool _creatingAccount = false;
+  late bool _creatingAccount = widget.initialCreatingAccount;
+
+  @override
+  void didUpdateWidget(covariant LoginScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialCreatingAccount != oldWidget.initialCreatingAccount) {
+      _creatingAccount = widget.initialCreatingAccount;
+    }
+  }
   bool _hidePassword = true;
   bool _rememberMe = true;
   bool _passwordRejected = false;
@@ -694,8 +707,10 @@ class _LoginScreenState extends State<LoginScreen>
                 style: const TextStyle(fontSize: 13, color: ink),
               ),
               TextButton(
-                onPressed: () =>
-                    setState(() => _creatingAccount = !_creatingAccount),
+                onPressed: () {
+                  setState(() => _creatingAccount = !_creatingAccount);
+                  widget.onModeChanged?.call(_creatingAccount);
+                },
                 child: AppText(
                   _creatingAccount ? 'Sign in' : 'Create an account',
                   style: const TextStyle(
@@ -808,9 +823,11 @@ class _LoginScreenState extends State<LoginScreen>
 
     if (_creatingAccount) {
       if (isPhone(context)) _formFocus.unfocus();
-      final completed = await Navigator.of(context).push<bool>(
-        formRoute(
-          context,
+      final completed = await pushHistoryRoute<bool>(
+        context,
+        name: 'complete-profile',
+        createRoute: (routeContext) => formRoute(
+          routeContext,
           (_) => CompleteProfileScreen(
             fullName: _name.text.trim(),
             email: _email.text.trim(),

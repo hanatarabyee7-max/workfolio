@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 
 import '../data/post_comment_store.dart';
 import 'common.dart';
@@ -21,7 +22,9 @@ class PostCommentsButton extends StatelessWidget {
       animation: store,
       builder: (context, _) => InkWell(
         borderRadius: BorderRadius.circular(8),
-        onTap: () => showModalBottomSheet<void>(
+        onTap: () => showHistoryBottomSheet<void>(
+          historyName: 'post-comments',
+          standalone: true,
           context: context,
           isScrollControlled: true,
           backgroundColor: Colors.transparent,

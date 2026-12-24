@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/payment_data.dart';
 import 'package:file_picker/file_picker.dart';
 
 import '../data/account_store.dart';
+import '../data/preview_social_store.dart';
 import '../data/app_data.dart';
 import '../widgets/common.dart';
 import 'opportunity_form.dart';
@@ -44,7 +46,8 @@ class _CompanyBusinessDashboardState extends State<CompanyBusinessDashboard> {
 
   Future<void> _requestTeam() async {
     if (!AccountStore.instance.companySubscriptionActive) return;
-    final result = await showDialog<_TeamRequest>(
+    final result = await showHistoryDialog<_TeamRequest>(
+      historyName: 'team-request',
       context: context,
       builder: (_) => const _TeamRequestDialog(),
     );
@@ -58,7 +61,8 @@ class _CompanyBusinessDashboardState extends State<CompanyBusinessDashboard> {
         team.matches.isEmpty) {
       return;
     }
-    final draft = await showDialog<Map<String, dynamic>>(
+    final draft = await showHistoryDialog<Map<String, dynamic>>(
+      historyName: 'team-contract',
       context: context,
       builder: (_) => _TeamContractDialog(team: team),
     );
@@ -90,6 +94,10 @@ class _CompanyBusinessDashboardState extends State<CompanyBusinessDashboard> {
         ),
       );
     }
+    registerHistoryReplayer(context, 'team-request', (_) => _requestTeam());
+    registerHistoryReplayer(context, 'team-contract', (_) => _prepareTeamContract());
+    registerHistoryReplayer(context, 'official-offer-draft', (payload) =>
+        showOfferDraft(context, payload as String));
     final team = request;
     return PageFrame(
       child: Column(
@@ -200,7 +208,7 @@ class _CompanyBusinessDashboardState extends State<CompanyBusinessDashboard> {
                 const AppText(
                   'Browse the existing talent catalog. Live personalized recommendations require candidate availability and backend data.',
                 ),
-                for (final person in profilesData.entries)
+                for (final person in profilesData.entries.where((item) => !PreviewSocialStore.instance.isBlocked(item.key)))
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: Avatar(initials: person.value.$4),
@@ -321,7 +329,7 @@ class _TeamRequest {
   final List<String> files;
   List<MapEntry<String, (String, String, String, String, String)>>
   get matches => profilesData.entries
-      .where((item) => roles.contains(item.value.$1))
+      .where((item) => !PreviewSocialStore.instance.isBlocked(item.key) && roles.contains(item.value.$1))
       .toList();
 }
 
@@ -541,7 +549,7 @@ class _TeamContractDialogState extends State<_TeamContractDialog> {
               OutlinedButton.icon(
                 onPressed: () async {
                   final now = DateTime.now();
-                  final result = await showDatePicker(
+                  final result = await showHistoryDatePicker(
                     context: context,
                     initialDate: deadline ?? now,
                     firstDate: now,

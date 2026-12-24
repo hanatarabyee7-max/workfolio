@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 
 import '../data/account_store.dart';
 import '../data/business_suite.dart';
@@ -11,7 +12,8 @@ Future<OpportunityListing?> showOpportunityForm(
   bool initialProject = false,
 }) async {
   if (!OpportunityStore.instance.canPublish) return null;
-  return showDialog<OpportunityListing>(
+  return showHistoryDialog<OpportunityListing>(
+    historyName: 'opportunity-form',
     context: context,
     builder: (_) => _OpportunityDialog(initialProject: initialProject),
   );
@@ -411,7 +413,7 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
                         OutlinedButton.icon(
                           onPressed: () async {
                             final now = DateUtilsLocal.today();
-                            final picked = await showDatePicker(
+                            final picked = await showHistoryDatePicker(
                               context: context,
                               initialDate: deadline ?? now,
                               firstDate: now,

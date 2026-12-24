@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
@@ -13,7 +14,9 @@ import '../data/payment_data.dart';
 import 'payments_screen.dart';
 
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key});
+  const ProfilePage({super.key, this.initialPhotos = true, this.onMediaChanged});
+  final bool initialPhotos;
+  final ValueChanged<bool>? onMediaChanged;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -29,7 +32,20 @@ class _ProfilePageState extends State<ProfilePage> {
   String role = 'Product designer';
   Map<String, String> professionalDetails = {};
   List<String> savedSkills = const [];
-  bool _mediaPhotos = true;
+  late bool _mediaPhotos = widget.initialPhotos;
+
+  @override
+  void didUpdateWidget(covariant ProfilePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialPhotos != oldWidget.initialPhotos) {
+      _mediaPhotos = widget.initialPhotos;
+    }
+  }
+
+  void _selectMedia(bool photos) {
+    setState(() => _mediaPhotos = photos);
+    widget.onMediaChanged?.call(photos);
+  }
   bool _showSamplePortfolio = true;
   String location = 'Cairo, Egypt';
   String bio =
@@ -150,7 +166,8 @@ class _ProfilePageState extends State<ProfilePage> {
       return;
     }
     _createPostController.clear();
-    final text = await showDialog<String>(
+    final text = await showHistoryDialog<String>(
+      historyName: 'create-profile-post',
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const AppText('Create a post'),
@@ -182,6 +199,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       ),
     );
+    if (!mounted) return;
     _createPostController.clear();
     if (text == null || text.trim().isEmpty) return;
     final published = await ProfileContentStore.instance.addPost(text.trim());
@@ -202,7 +220,8 @@ class _ProfilePageState extends State<ProfilePage> {
     String? fileName;
     bool photos = true;
     String? attachmentError;
-    final item = await showDialog<Map<String, Object?>>(
+    final item = await showHistoryDialog<Map<String, Object?>>(
+      historyName: 'portfolio-upload',
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, refreshDialog) {
@@ -409,6 +428,7 @@ class _ProfilePageState extends State<ProfilePage> {
         },
       ),
     );
+    if (!mounted) return;
     _portfolioTitleController.clear();
     _portfolioDescriptionController.clear();
     if (item == null) return;
@@ -421,7 +441,7 @@ class _ProfilePageState extends State<ProfilePage> {
         fileBytes: item['fileBytes'] as Uint8List?,
       );
       if (mounted) {
-        setState(() => _mediaPhotos = item['fileBytes'] == null);
+        _selectMedia(item['fileBytes'] == null);
         _showMessage('Portfolio work added.');
       }
     } catch (_) {
@@ -584,7 +604,8 @@ class _ProfilePageState extends State<ProfilePage> {
   );
 
   Future<void> _editProfile() async {
-    final result = await showDialog<Map<String, String>>(
+    final result = await showHistoryDialog<Map<String, String>>(
+      historyName: 'edit-profile',
       context: context,
       builder: (_) => _EditProfileDialog(
         name: name,
@@ -594,7 +615,7 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
 
-    if (result == null) return;
+    if (result == null || !mounted) return;
     final prefs = await _prefs;
     await prefs.setString('profile_name', result['name']!);
     await prefs.setString('profile_role', result['role']!);
@@ -649,7 +670,9 @@ Shared from Workfolio.
   void _showProject(int index) {
     final project = projects[index];
 
-    showDialog(
+    showHistoryDialog(
+      historyName: 'portfolio-project',
+      replayPayload: index,
       context: context,
       builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -721,7 +744,9 @@ Shared from Workfolio.
   }
 
   void _showSkill(String skill) {
-    showDialog(
+    showHistoryDialog(
+      historyName: 'skill-details',
+      replayPayload: skill,
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: AppText(skill),
@@ -740,6 +765,11 @@ Shared from Workfolio.
 
   @override
   Widget build(BuildContext context) {
+    registerHistoryReplayer(context, 'create-profile-post', (_) => _createProfilePost());
+    registerHistoryReplayer(context, 'portfolio-upload', (_) => _uploadPortfolioItem());
+    registerHistoryReplayer(context, 'edit-profile', (_) => _editProfile());
+    registerHistoryReplayer(context, 'portfolio-project', (payload) => _showProject(payload as int));
+    registerHistoryReplayer(context, 'skill-details', (payload) => _showSkill(payload as String));
     return FutureBuilder<SharedPreferences>(
       future: _prefs,
       builder: (context, snapshot) {
@@ -890,9 +920,11 @@ Shared from Workfolio.
                             },
                           ),
                           OutlinedButton.icon(
-                            onPressed: () => Navigator.push<void>(
+                            onPressed: () => pushHistoryRoute<void>(
                               context,
-                              MaterialPageRoute(
+                              name: 'payments',
+                              standalone: true,
+                              createRoute: (_) => MaterialPageRoute<void>(
                                 builder: (_) => const PaymentCenterScreen(),
                               ),
                             ),
@@ -1192,12 +1224,12 @@ Shared from Workfolio.
                     ChoiceChip(
                       label: const AppText('Photos'),
                       selected: _mediaPhotos,
-                      onSelected: (_) => setState(() => _mediaPhotos = true),
+                      onSelected: (_) => _selectMedia(true),
                     ),
                     ChoiceChip(
                       label: const AppText('Files'),
                       selected: !_mediaPhotos,
-                      onSelected: (_) => setState(() => _mediaPhotos = false),
+                      onSelected: (_) => _selectMedia(false),
                     ),
                     OutlinedButton.icon(
                       onPressed: _uploadPortfolioItem,

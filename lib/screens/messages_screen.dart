@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 
 import '../widgets/common.dart';
 import '../data/chat_safety.dart';
+import '../data/preview_social_store.dart';
 import 'project_workspace_screen.dart';
 
 class _Conversation {
@@ -39,7 +41,11 @@ const _messageReactions = <String, String>{
 };
 
 class MessagesPage extends StatefulWidget {
-  const MessagesPage({super.key, this.onWorkspace});
+  const MessagesPage({
+    super.key, this.onWorkspace, this.initialThread, this.onThreadChanged,
+  });
+  final int? initialThread;
+  final ValueChanged<int?>? onThreadChanged;
   final VoidCallback? onWorkspace;
 
   @override
@@ -90,10 +96,28 @@ class _MessagesPageState extends State<MessagesPage>
       messages: [_ChatMessage('That sounds like a fun project!', mine: false)],
     ),
   ];
-  int _selectedIndex = 0;
-  bool _showThreadOnSmallScreen = false;
+  late int _selectedIndex = _validThread(widget.initialThread) ?? 0;
+  late bool _showThreadOnSmallScreen = _validThread(widget.initialThread) != null;
 
-  void _selectConversation(int index) {
+  int? _validThread(int? index) =>
+      index != null && index >= 0 && index < _conversations.length ? index : null;
+
+  @override
+  void didUpdateWidget(covariant MessagesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialThread == oldWidget.initialThread) return;
+    final index = _validThread(widget.initialThread);
+    if (index == null) {
+      _showThreadOnSmallScreen = false;
+      _drafts[_selectedIndex] = _messageController.text;
+      _selectedIndex = 0;
+      _messageController.text = _drafts[0] ?? '';
+    } else {
+      _selectConversation(index, report: false);
+    }
+  }
+
+  void _selectConversation(int index, {bool report = true}) {
     if (index != _selectedIndex) {
       _drafts[_selectedIndex] = _messageController.text;
       _messageController.text = _drafts[index] ?? '';
@@ -102,6 +126,12 @@ class _MessagesPageState extends State<MessagesPage>
       _selectedIndex = index;
       _showThreadOnSmallScreen = true;
     });
+    if (report) widget.onThreadChanged?.call(index);
+  }
+
+  void _closeThread() {
+    setState(() => _showThreadOnSmallScreen = false);
+    widget.onThreadChanged?.call(null);
   }
 
   void _replyTo(_ChatMessage message) {
@@ -125,7 +155,8 @@ class _MessagesPageState extends State<MessagesPage>
 
   Future<void> _reportConversation() async {
     final selected = _selectedIndex;
-    final report = await showDialog<bool>(
+    final report = await showHistoryDialog<bool>(
+      historyName: 'report-conversation',
       context: context,
       builder: (context) => AlertDialog(
         title: const AppText('Report conversation'),
@@ -170,6 +201,12 @@ class _MessagesPageState extends State<MessagesPage>
   }
 
   void _sendMessage() {
+    if (PreviewSocialStore.instance.isBlocked(_conversations[_selectedIndex].name)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: AppText('Unblock this user before sending a message.')),
+      );
+      return;
+    }
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
     final reason = checkChatMessage(text);
@@ -207,6 +244,8 @@ class _MessagesPageState extends State<MessagesPage>
 
   @override
   Widget build(BuildContext context) {
+    registerHistoryReplayer(context, 'official-offer-draft', (payload) =>
+        showOfferDraft(context, payload as String));
     final dark = Theme.of(context).brightness == Brightness.dark;
     final panel = dark
         ? const Color(0xff182536).withValues(alpha: .72)
@@ -341,9 +380,7 @@ class _MessagesPageState extends State<MessagesPage>
                             onReact: _reactTo,
                             scrollController: _messagesScrollController,
                             showBack: compact,
-                            onBack: () => setState(
-                              () => _showThreadOnSmallScreen = false,
-                            ),
+                            onBack: _closeThread,
                             onSend: _sendMessage,
                             onReport: _reportConversation,
                             hasAlert:

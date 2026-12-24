@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 
 import '../widgets/common.dart';
 import '../data/app_data.dart';
@@ -7,10 +8,16 @@ import '../data/opportunity_store.dart';
 import 'opportunity_form.dart';
 
 class JobsPage extends StatefulWidget {
-  const JobsPage({super.key, this.search = '', this.initialProjects = false});
+  const JobsPage({
+    super.key,
+    this.search = '',
+    this.initialProjects = false,
+    this.onProjectsChanged,
+  });
 
   final String search;
   final bool initialProjects;
+  final void Function(bool projects, String query)? onProjectsChanged;
 
   @override
   State<JobsPage> createState() => _JobsPageState();
@@ -30,6 +37,15 @@ class _JobsPageState extends State<JobsPage> with SearchRefresh<JobsPage> {
     searchController = TextEditingController(text: widget.search);
     projectsOnly = widget.initialProjects;
     OpportunityStore.instance.initialize();
+  }
+
+  @override
+  void didUpdateWidget(covariant JobsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.search != oldWidget.search) searchController.text = widget.search;
+    if (widget.initialProjects != oldWidget.initialProjects) {
+      projectsOnly = widget.initialProjects;
+    }
   }
 
   @override
@@ -96,7 +112,8 @@ class _JobsPageState extends State<JobsPage> with SearchRefresh<JobsPage> {
   Future<void> showFilters() async {
     String tempMode = selectedMode;
 
-    final result = await showModalBottomSheet<String>(
+    final result = await showHistoryBottomSheet<String>(
+      historyName: 'job-filters',
       context: context,
       backgroundColor: Colors.transparent,
       clipBehavior: Clip.antiAlias,
@@ -216,7 +233,7 @@ class _JobsPageState extends State<JobsPage> with SearchRefresh<JobsPage> {
       },
     );
 
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() {
         selectedMode = result;
       });
@@ -227,7 +244,9 @@ class _JobsPageState extends State<JobsPage> with SearchRefresh<JobsPage> {
     (String, String, String, String, String, String) job, {
     OpportunityListing? listing,
   }) {
-    showModalBottomSheet(
+    showHistoryBottomSheet(
+      historyName: 'job-details',
+      replayPayload: (job, listing),
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -504,7 +523,8 @@ class _JobsPageState extends State<JobsPage> with SearchRefresh<JobsPage> {
       );
       return;
     }
-    showDialog(
+    showHistoryDialog(
+      historyName: 'apply-confirmation',
       context: context,
       builder: (context) => AlertDialog(
         title: const AppText('Apply for this job?'),
@@ -617,6 +637,13 @@ class _JobsPageState extends State<JobsPage> with SearchRefresh<JobsPage> {
   );
 
   Widget _buildPage(BuildContext context) {
+    registerHistoryReplayer(context, 'job-details', (payload) {
+      final (job, listing) = payload as (
+        (String, String, String, String, String, String), OpportunityListing?
+      );
+      showJobDetails(job, listing: listing);
+    });
+    registerHistoryReplayer(context, 'job-filters', (_) => showFilters());
     final query = searchController.text.trim().toLowerCase();
     final posted = OpportunityStore.instance.listings
         .where(
@@ -682,8 +709,10 @@ class _JobsPageState extends State<JobsPage> with SearchRefresh<JobsPage> {
                 ),
               ],
               selected: {projectsOnly},
-              onSelectionChanged: (values) =>
-                  setState(() => projectsOnly = values.first),
+              onSelectionChanged: (values) {
+                setState(() => projectsOnly = values.first);
+                widget.onProjectsChanged?.call(projectsOnly, searchController.text);
+              },
             ),
             const SizedBox(height: 16),
             // Search and Filters

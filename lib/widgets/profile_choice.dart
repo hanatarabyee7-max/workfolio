@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 
 import 'common.dart';
 
@@ -9,7 +10,8 @@ Future<String?> chooseProfileOption(
   String? selected,
   String Function(String)? label,
   bool allowCustom = false,
-}) => showDialog<String>(
+}) => showHistoryDialog<String>(
+  historyName: 'profile-option',
   context: context,
   builder: (_) => _ProfileOptionDialog(
     title: title,
@@ -111,7 +113,8 @@ Future<Set<String>?> chooseProfileSkills(
   BuildContext context,
   List<String> options,
   Set<String> selected,
-) => showDialog<Set<String>>(
+) => showHistoryDialog<Set<String>>(
+  historyName: 'skills-picker',
   context: context,
   builder: (_) => _SkillDialog(options: options, selected: selected),
 );

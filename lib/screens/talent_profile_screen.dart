@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 import '../widgets/common.dart';
 import '../widgets/follow_button.dart';
 import '../data/app_data.dart';
+import '../data/preview_social_store.dart';
 import 'project_workspace_screen.dart';
 
 class TalentProfile extends StatelessWidget {
@@ -13,8 +15,68 @@ class TalentProfile extends StatelessWidget {
   });
   final String name;
   final VoidCallback onMessage, onBack;
+  Future<void> _confirmBlock(BuildContext context) async {
+    final confirmed = await showHistoryDialog<bool>(
+      historyName: 'block-confirmation',
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const AppText('Block user?'),
+        content: const AppText(
+          'This hides the user in the local preview only. Live blocking requires the backend.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const AppText('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const AppText('Block'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await PreviewSocialStore.instance.block(name);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: PreviewSocialStore.instance,
+    builder: (context, _) {
+      final store = PreviewSocialStore.instance;
+      if (store.isBlocked(name)) {
+        return PageFrame(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextButton.icon(
+                onPressed: onBack,
+                icon: const Icon(Icons.arrow_back),
+                label: const AppText('Back to talent'),
+              ),
+              CardBox(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppText(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  const AppText('This user is blocked in the local preview.'),
+                  TextButton(
+                    onPressed: () => store.unblock(name),
+                    child: const AppText('Unblock'),
+                  ),
+                ],
+              )),
+            ],
+          ),
+        );
+      }
+      return _profile(context, store);
+    },
+  );
+
+  Widget _profile(BuildContext context, PreviewSocialStore store) {
+    registerHistoryReplayer(context, 'official-offer-draft', (_) =>
+        showOfferDraft(context, name));
     final entry = profilesData[name] ?? profilesData.values.first;
     return PageFrame(
       child: Column(
@@ -157,9 +219,16 @@ class TalentProfile extends StatelessWidget {
                       label: const AppText('Hire'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: () {},
-                      icon: const Icon(Icons.bookmark_border),
-                      label: const AppText('Save'),
+                      onPressed: () => store.toggleTalent(name),
+                      icon: Icon(store.isTalentSaved(name)
+                          ? Icons.bookmark
+                          : Icons.bookmark_border),
+                      label: AppText(store.isTalentSaved(name) ? 'Saved' : 'Save'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _confirmBlock(context),
+                      icon: const Icon(Icons.block),
+                      label: const AppText('Block'),
                     ),
                   ],
                 ),

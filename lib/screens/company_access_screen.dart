@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/account_store.dart';
@@ -25,9 +26,10 @@ class _CompanyAccessScreenState extends State<CompanyAccessScreen> {
   Future<void> _completeApplication() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    await Navigator.push<bool>(
+    await pushHistoryRoute<bool>(
       context,
-      MaterialPageRoute(
+      name: 'company-application',
+      createRoute: (_) => MaterialPageRoute<bool>(
         builder: (_) => CompleteProfileScreen(
           fullName:
               prefs.getString('company_representative') ??

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -182,17 +183,19 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       return;
     }
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
-    setState(() => _saving = true);
     try {
-      final accepted = await Navigator.of(context).push<bool>(
-        formRoute(
-          context,
+      final accepted = await pushHistoryRoute<bool>(
+        context,
+        name: company ? 'company-terms' : 'individual-terms',
+        createRoute: (routeContext) => formRoute(
+          routeContext,
           (_) => company
               ? const CompanyTermsScreen()
               : IndividualTermsScreen(accountType: _type!),
         ),
       );
       if (accepted != true || !mounted) return;
+      setState(() => _saving = true);
       final prefs = await SharedPreferences.getInstance();
       await AccountStore.instance.register(
         type: _type!,

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/common.dart';
 import 'settings/settings_detail_screens.dart';
-import '../data/individual_terms.dart';
-import 'individual_terms_screen.dart';
+import 'settings/privacy_popups.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
@@ -15,6 +15,7 @@ class SettingsPage extends StatefulWidget {
     required this.onLanguageChanged,
     required this.darkMode,
     required this.onDarkModeChanged,
+    this.onPrivacyPopup,
   });
 
   final double textScale;
@@ -24,6 +25,7 @@ class SettingsPage extends StatefulWidget {
   final ValueChanged<String> onLanguageChanged;
   final bool darkMode;
   final ValueChanged<bool> onDarkModeChanged;
+  final ValueChanged<SettingsPrivacyPopup>? onPrivacyPopup;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -74,11 +76,22 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _open(Widget page) {
-    showDialog<void>(
+    showHistoryDialog<void>(
+      historyName: 'settings-detail',
+      standalone: true,
       context: context,
       barrierDismissible: false,
       builder: (_) => page,
     );
+  }
+
+  void _openPrivacyPopup(SettingsPrivacyPopup popup) {
+    final open = widget.onPrivacyPopup;
+    if (open != null) {
+      open(popup);
+    } else {
+      _open(buildSettingsPrivacyPopup(context, popup));
+    }
   }
 
   @override
@@ -224,16 +237,31 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                             _divider(),
                             _tile(
+                              Icons.block,
+                              'Blocked users',
+                              'People you blocked',
+                              () => _openPrivacyPopup(SettingsPrivacyPopup.blockedUsers),
+                            ),
+                            _divider(),
+                            _tile(
+                              Icons.bookmark_border,
+                              'Saved talent',
+                              'Profiles you saved',
+                              () => _openPrivacyPopup(SettingsPrivacyPopup.savedTalent),
+                            ),
+                            _divider(),
+                            _tile(
+                              Icons.bookmarks_outlined,
+                              'Saved posts',
+                              'Posts you saved',
+                              () => _openPrivacyPopup(SettingsPrivacyPopup.savedPosts),
+                            ),
+                            _divider(),
+                            _tile(
                               Icons.privacy_tip_outlined,
                               'Privacy Policy',
                               'Private messages, reports and safety alerts',
-                              () => _open(
-                                const SettingsPopup(
-                                  title:
-                                      'Privacy Policy — Private Messages & Safety',
-                                  child: TermsSections(chatPrivacyTerms),
-                                ),
-                              ),
+                              () => _openPrivacyPopup(SettingsPrivacyPopup.privacyPolicy),
                             ),
                           ],
                         ),
@@ -473,7 +501,9 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _message(String title, String body) {
-    showDialog<void>(
+    showHistoryDialog<void>(
+      historyName: 'settings-notice',
+      standalone: true,
       context: context,
       builder: (c) => SettingsPopup(
         title: title,
@@ -494,7 +524,8 @@ class _SettingsPageState extends State<SettingsPage> {
     required String confirm,
     required VoidCallback action,
   }) {
-    showDialog<void>(
+    showHistoryDialog<void>(
+      historyName: 'settings-confirmation',
       context: context,
       builder: (c) => SettingsPopup(
         title: title,

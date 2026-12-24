@@ -1,17 +1,40 @@
 import 'package:flutter/material.dart';
+import '../navigation/history_routes.dart';
 
 import '../data/payment_data.dart';
 import 'payments_screen.dart';
 import '../widgets/common.dart';
 
 class ProjectWorkspacePage extends StatefulWidget {
-  const ProjectWorkspacePage({super.key});
+  const ProjectWorkspacePage({super.key, this.initialView, this.onViewChanged});
+  final String? initialView;
+  final ValueChanged<String?>? onViewChanged;
   @override
   State<ProjectWorkspacePage> createState() => _ProjectWorkspacePageState();
 }
 
 class _ProjectWorkspacePageState extends State<ProjectWorkspacePage> {
-  String section = 'Active projects';
+  static const _views = <String, String>{
+    'active-projects': 'Active projects',
+    'official-offers': 'Official offers',
+    'applications': 'Applications',
+    'payments': 'Payments',
+    'disputes': 'Disputes',
+  };
+  late String section = _views[widget.initialView] ?? 'Active projects';
+
+  @override
+  void didUpdateWidget(covariant ProjectWorkspacePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialView != oldWidget.initialView) {
+      section = _views[widget.initialView] ?? 'Active projects';
+    }
+  }
+
+  void _selectView(String key) {
+    setState(() => section = _views[key]!);
+    widget.onViewChanged?.call(key == 'active-projects' ? null : key);
+  }
   @override
   void initState() {
     super.initState();
@@ -37,17 +60,11 @@ class _ProjectWorkspacePageState extends State<ProjectWorkspacePage> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final label in [
-                'Active projects',
-                'Official offers',
-                'Applications',
-                'Payments',
-                'Disputes',
-              ])
+              for (final view in _views.entries)
                 ChoiceChip(
-                  label: AppText(label),
-                  selected: section == label,
-                  onSelected: (_) => setState(() => section = label),
+                  label: AppText(view.value),
+                  selected: section == view.value,
+                  onSelected: (_) => _selectView(view.key),
                 ),
             ],
           ),
@@ -165,8 +182,10 @@ Future<void> showOfferDraft(BuildContext context, String recipient) async {
       label: TextEditingController(),
   };
   DateTime? deadline;
-  final route = DialogRoute<OfferDraft>(
+  final draft = await showHistoryDialog<OfferDraft>(
     context: context,
+    historyName: 'official-offer-draft',
+    replayPayload: recipient,
     builder: (context) => StatefulBuilder(
       builder: (context, refresh) {
         final amount = parseEgpMinor(fields['Agreed price (EGP)']!.text);
@@ -212,7 +231,7 @@ Future<void> showOfferDraft(BuildContext context, String recipient) async {
                     ],
                     OutlinedButton.icon(
                       onPressed: () async {
-                        final date = await showDatePicker(
+                        final date = await showHistoryDatePicker(
                           context: context,
                           initialDate: deadline ?? DateTime.now(),
                           firstDate: DateTime.now().subtract(
@@ -292,8 +311,6 @@ Future<void> showOfferDraft(BuildContext context, String recipient) async {
       },
     ),
   );
-  final draft = await Navigator.of(context, rootNavigator: true).push(route);
-  await route.completed;
   for (final field in fields.values) {
     field.dispose();
   }
