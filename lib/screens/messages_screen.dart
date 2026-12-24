@@ -22,10 +22,21 @@ class _Conversation {
 }
 
 class _ChatMessage {
-  const _ChatMessage(this.text, {required this.mine});
+  _ChatMessage(this.text, {required this.mine, this.replyTo});
   final String text;
   final bool mine;
+  final _ChatMessage? replyTo;
+  String? reaction;
 }
+
+const _messageReactions = <String, String>{
+  '👍': 'Like',
+  '❤️': 'Love',
+  '😂': 'Laugh',
+  '😮': 'Wow',
+  '😢': 'Sad',
+  '👏': 'Applause',
+};
 
 class MessagesPage extends StatefulWidget {
   const MessagesPage({super.key, this.onWorkspace});
@@ -35,25 +46,29 @@ class MessagesPage extends StatefulWidget {
   State<MessagesPage> createState() => _MessagesPageState();
 }
 
-class _MessagesPageState extends State<MessagesPage> {
+class _MessagesPageState extends State<MessagesPage>
+    with SearchRefresh<MessagesPage> {
   final _searchController = TextEditingController();
   final _messageController = TextEditingController();
   final _messagesScrollController = ScrollController();
+  final _composerFocus = FocusNode();
+  final _replyTargets = <int, _ChatMessage>{};
+  final _drafts = <int, String>{};
   late final List<_Conversation> _conversations = [
     _Conversation(
       name: 'Mariam Hassan',
       initials: 'MK',
       lastActive: '2m',
       messages: [
-        const _ChatMessage(
+        _ChatMessage(
           'Hi Hanna! I saw your latest project in the feed. I’d love to hear more about the product you’re working on.',
           mine: false,
         ),
-        const _ChatMessage(
+        _ChatMessage(
           'Hey Mariam! Thanks for reaching out. I’m looking for someone to help with a few screens and a small design system.',
           mine: true,
         ),
-        const _ChatMessage(
+        _ChatMessage(
           'That sounds right up my alley ✨ Want to send over a little more detail?',
           mine: false,
         ),
@@ -64,24 +79,43 @@ class _MessagesPageState extends State<MessagesPage> {
       initials: 'OS',
       lastActive: '1h',
       messages: [
-        const _ChatMessage('Thanks for sharing the brief.', mine: false),
-        const _ChatMessage(
-          'Of course! Let me know what you think.',
-          mine: true,
-        ),
+        _ChatMessage('Thanks for sharing the brief.', mine: false),
+        _ChatMessage('Of course! Let me know what you think.', mine: true),
       ],
     ),
     _Conversation(
       name: 'Layla Nabil',
       initials: 'LN',
       lastActive: '1d',
-      messages: [
-        const _ChatMessage('That sounds like a fun project!', mine: false),
-      ],
+      messages: [_ChatMessage('That sounds like a fun project!', mine: false)],
     ),
   ];
   int _selectedIndex = 0;
   bool _showThreadOnSmallScreen = false;
+
+  void _selectConversation(int index) {
+    if (index != _selectedIndex) {
+      _drafts[_selectedIndex] = _messageController.text;
+      _messageController.text = _drafts[index] ?? '';
+    }
+    setState(() {
+      _selectedIndex = index;
+      _showThreadOnSmallScreen = true;
+    });
+  }
+
+  void _replyTo(_ChatMessage message) {
+    setState(() => _replyTargets[_selectedIndex] = message);
+    _composerFocus.requestFocus();
+  }
+
+  void _cancelReply() {
+    setState(() => _replyTargets.remove(_selectedIndex));
+  }
+
+  void _reactTo(_ChatMessage message, String emoji) {
+    setState(() => message.reaction = message.reaction == emoji ? null : emoji);
+  }
 
   // The local preview stores only alert categories, not flagged contact data.
   final _alerts = <int, Set<ChatSafetyReason>>{};
@@ -130,6 +164,7 @@ class _MessagesPageState extends State<MessagesPage> {
   void dispose() {
     _searchController.dispose();
     _messageController.dispose();
+    _composerFocus.dispose();
     _messagesScrollController.dispose();
     super.dispose();
   }
@@ -151,7 +186,11 @@ class _MessagesPageState extends State<MessagesPage> {
     }
     setState(() {
       _conversations[_selectedIndex].messages.add(
-        _ChatMessage(text, mine: true),
+        _ChatMessage(
+          text,
+          mine: true,
+          replyTo: _replyTargets.remove(_selectedIndex),
+        ),
       );
       _messageController.clear();
     });
@@ -228,58 +267,57 @@ class _MessagesPageState extends State<MessagesPage> {
                   child: Row(
                     children: [
                       if (showList)
-                        SizedBox(
-                          width: compact ? constraints.maxWidth : 280,
-                          child: Column(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: TextField(
-                                  controller: _searchController,
-                                  onChanged: (_) => setState(() {}),
-                                  decoration: InputDecoration(
-                                    prefixIcon: const Icon(Icons.search),
-                                    hintText: appString(
-                                      context,
-                                      'Search messages',
+                        Flexible(
+                          child: SizedBox(
+                            width: compact ? double.infinity : 280,
+                            child: Column(
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: TextField(
+                                    controller: _searchController,
+                                    onChanged: refreshSearch,
+                                    decoration: InputDecoration(
+                                      prefixIcon: const Icon(Icons.search),
+                                      hintText: appString(
+                                        context,
+                                        'Search messages',
+                                      ),
+                                      border: const OutlineInputBorder(
+                                        borderSide: BorderSide.none,
+                                      ),
+                                      filled: true,
+                                      fillColor: field,
                                     ),
-                                    border: const OutlineInputBorder(
-                                      borderSide: BorderSide.none,
-                                    ),
-                                    filled: true,
-                                    fillColor: field,
                                   ),
                                 ),
-                              ),
-                              Expanded(
-                                child: ListView(
-                                  padding: EdgeInsets.zero,
-                                  children: [
-                                    for (
-                                      var i = 0;
-                                      i < _conversations.length;
-                                      i++
-                                    )
-                                      if (_conversations[i].name
-                                          .toLowerCase()
-                                          .contains(
-                                            _searchController.text
-                                                .trim()
-                                                .toLowerCase(),
-                                          ))
-                                        _ConversationTile(
-                                          conversation: _conversations[i],
-                                          selected: i == _selectedIndex,
-                                          dark: dark,
-                                          onTap: () => setState(() {
-                                            _selectedIndex = i;
-                                            _showThreadOnSmallScreen = true;
-                                          }),
-                                        ),
-                                  ],
+                                Expanded(
+                                  child: ListView(
+                                    padding: EdgeInsets.zero,
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < _conversations.length;
+                                        i++
+                                      )
+                                        if (_conversations[i].name
+                                            .toLowerCase()
+                                            .contains(
+                                              _searchController.text
+                                                  .trim()
+                                                  .toLowerCase(),
+                                            ))
+                                          _ConversationTile(
+                                            conversation: _conversations[i],
+                                            selected: i == _selectedIndex,
+                                            dark: dark,
+                                            onTap: () => _selectConversation(i),
+                                          ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       if (!compact)
@@ -296,6 +334,11 @@ class _MessagesPageState extends State<MessagesPage> {
                             panel: panel,
                             field: field,
                             controller: _messageController,
+                            composerFocus: _composerFocus,
+                            replyTarget: _replyTargets[_selectedIndex],
+                            onReply: _replyTo,
+                            onCancelReply: _cancelReply,
+                            onReact: _reactTo,
                             scrollController: _messagesScrollController,
                             showBack: compact,
                             onBack: () => setState(
@@ -380,6 +423,11 @@ class _ChatThread extends StatelessWidget {
     required this.onSend,
     required this.onReport,
     required this.hasAlert,
+    required this.composerFocus,
+    required this.replyTarget,
+    required this.onReply,
+    required this.onCancelReply,
+    required this.onReact,
   });
 
   final _Conversation conversation;
@@ -393,6 +441,11 @@ class _ChatThread extends StatelessWidget {
   final VoidCallback onSend;
   final VoidCallback onReport;
   final bool hasAlert;
+  final FocusNode composerFocus;
+  final _ChatMessage? replyTarget;
+  final ValueChanged<_ChatMessage> onReply;
+  final VoidCallback onCancelReply;
+  final void Function(_ChatMessage message, String emoji) onReact;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -454,18 +507,26 @@ class _ChatThread extends StatelessWidget {
           itemCount: conversation.messages.length,
           itemBuilder: (context, index) {
             final message = conversation.messages[index];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 13),
-              child: Align(
-                alignment: message.mine
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
-                child: Bubble(message.text, message.mine),
-              ),
+            return _MessageRow(
+              message: message,
+              sender: conversation.name,
+              index: index,
+              onReply: () => onReply(message),
+              onReact: (emoji) => onReact(message, emoji),
             );
           },
         ),
       ),
+      if (replyTarget != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(13, 0, 13, 0),
+          child: _ReplyPreview(
+            key: const ValueKey('chat-reply-preview'),
+            author: replyTarget!.mine ? 'You' : conversation.name,
+            text: replyTarget!.text,
+            onCancel: onCancelReply,
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.all(13),
         child: Row(
@@ -473,6 +534,7 @@ class _ChatThread extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: controller,
+                focusNode: composerFocus,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => onSend(),
                 decoration: InputDecoration(
@@ -504,10 +566,181 @@ class _ChatThread extends StatelessWidget {
   );
 }
 
+class _MessageRow extends StatelessWidget {
+  const _MessageRow({
+    required this.message,
+    required this.sender,
+    required this.index,
+    required this.onReply,
+    required this.onReact,
+  });
+
+  final _ChatMessage message;
+  final String sender;
+  final int index;
+  final VoidCallback onReply;
+  final ValueChanged<String> onReact;
+
+  @override
+  Widget build(BuildContext context) {
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PopupMenuButton<String>(
+          key: ValueKey('chat-react-$index'),
+          tooltip: 'React to message',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 156),
+          icon: const Icon(Icons.add_reaction_outlined, size: 20),
+          onSelected: onReact,
+          itemBuilder: (_) => [
+            for (final reaction in _messageReactions.entries)
+              PopupMenuItem(
+                value: reaction.key,
+                child: Row(
+                  children: [
+                    Text(reaction.key, style: const TextStyle(fontSize: 20)),
+                    const SizedBox(width: 12),
+                    Expanded(child: AppText(reaction.value)),
+                    if (message.reaction == reaction.key)
+                      const Icon(Icons.check, size: 16),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        IconButton(
+          key: ValueKey('chat-reply-$index'),
+          tooltip: 'Reply to message',
+          onPressed: onReply,
+          icon: const Icon(Icons.reply_rounded, size: 20),
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          padding: EdgeInsets.zero,
+          visualDensity: VisualDensity.compact,
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 13),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisAlignment: message.mine
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        children: [
+          if (message.mine) actions,
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: message.mine
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
+              children: [
+                Bubble(
+                  message.text,
+                  message.mine,
+                  replyAuthor: message.replyTo == null
+                      ? null
+                      : (message.replyTo!.mine ? 'You' : sender),
+                  replyText: message.replyTo?.text,
+                ),
+                if (message.reaction != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: ActionChip(
+                      key: ValueKey('chat-reaction-$index'),
+                      tooltip: 'Remove reaction',
+                      label: Text('${message.reaction} 1'),
+                      onPressed: () => onReact(message.reaction!),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (!message.mine) actions,
+        ],
+      ),
+    );
+  }
+}
+
+class _ReplyPreview extends StatelessWidget {
+  const _ReplyPreview({
+    super.key,
+    required this.author,
+    required this.text,
+    this.onCancel,
+  });
+
+  final String author;
+  final String text;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = dark ? sky : navy;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: .10),
+        border: Border(left: BorderSide(color: accent, width: 3)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppText(
+                  onCancel == null ? author : 'Replying to $author',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: accent,
+                  ),
+                ),
+                AppText(
+                  text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          if (onCancel != null)
+            IconButton(
+              tooltip: 'Cancel reply',
+              onPressed: onCancel,
+              icon: const Icon(Icons.close, size: 18),
+              visualDensity: VisualDensity.compact,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class Bubble extends StatelessWidget {
-  const Bubble(this.text, this.mine, {super.key});
+  const Bubble(
+    this.text,
+    this.mine, {
+    super.key,
+    this.replyAuthor,
+    this.replyText,
+  });
   final String text;
   final bool mine;
+  final String? replyAuthor;
+  final String? replyText;
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -520,9 +753,25 @@ class Bubble extends StatelessWidget {
             : (mine ? const Color(0xffedf3fa) : const Color(0xfff5f6f8)),
         borderRadius: BorderRadius.circular(15),
       ),
-      child: AppText(
-        text,
-        style: TextStyle(height: 1.45, color: dark ? canvas : ink),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (replyText != null) ...[
+            SizedBox(
+              width: 280,
+              child: _ReplyPreview(
+                author: replyAuthor ?? 'Message',
+                text: replyText!,
+              ),
+            ),
+            const SizedBox(height: 7),
+          ],
+          AppText(
+            text,
+            style: TextStyle(height: 1.45, color: dark ? canvas : ink),
+          ),
+        ],
       ),
     );
   }

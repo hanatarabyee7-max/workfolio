@@ -84,150 +84,179 @@ class _FeedPageState extends State<FeedPage> {
         AccountStore.instance,
         ProfileContentStore.instance,
       ]),
-      builder: (context, _) => PageFrame(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final narrow =
-                box.maxWidth < 900 &&
-                !(widget.foldableOpen && box.maxWidth >= 600);
+      builder: (context, _) {
+        final entries = ProfileContentStore.instance.entries
+            .where((entry) => entry.kind == 'post')
+            .toList();
+        Widget post(int index) {
+          final entry = entries[index];
+          return Padding(
+            key: ValueKey(entry.id),
+            padding: const EdgeInsets.only(bottom: 16),
+            child: NewPostCard(
+              postId: entry.id,
+              postAuthor: entry.author.isEmpty ? 'Hanna N.' : entry.author,
+              content: entry.text,
+              onDelete: () async {
+                await ProfileContentStore.instance.deletePost(entry.id);
+                if (mounted) showMessage('Post deleted');
+              },
+            ),
+          );
+        }
 
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AppText(
-                  'Friday, October 23, 2026',
-                  style: TextStyle(
-                    color: (Theme.of(context).brightness == Brightness.dark
-                        ? orange
-                        : Colors.black45),
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                AppText(
-                  'Good morning, Hanna 👋',
-                  style: TextStyle(
-                    fontSize: 29,
-                    fontWeight: FontWeight.w800,
-                    fontFamily: displayFont,
-                    fontFamilyFallback: const ['Roboto', 'Arial'],
-                    color: (Theme.of(context).brightness == Brightness.dark
-                        ? canvas
-                        : navy),
-                  ),
-                ),
-                const SizedBox(height: 22),
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: false, label: AppText('Explore')),
-                    ButtonSegment(value: true, label: AppText('Following')),
-                  ],
-                  selected: {followingOnly},
-                  onSelectionChanged: (values) =>
-                      setState(() => followingOnly = values.first),
-                ),
-                const SizedBox(height: 16),
-                Flex(
-                  direction: narrow ? Axis.vertical : Axis.horizontal,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ExpandedIf(
-                      narrow: narrow,
-                      child: Column(
-                        children: [
-                          Composer(
-                            canPost: _canPost,
-                            onCreatePost: createPost,
-                            onImageTap: showImageMessage,
-                          ),
-                          const SizedBox(height: 16),
-                          if (!followingOnly)
-                            for (final entry
-                                in ProfileContentStore.instance.entries.where(
-                                  (entry) => entry.kind == 'post',
-                                )) ...[
-                              NewPostCard(
-                                postId: entry.id,
-                                postAuthor: entry.author.isEmpty
-                                    ? 'Hanna N.'
-                                    : entry.author,
-                                content: entry.text,
-                                onDelete: () async {
-                                  await ProfileContentStore.instance.deletePost(
-                                    entry.id,
-                                  );
-                                  if (mounted) showMessage('Post deleted');
-                                },
-                              ),
-                              const SizedBox(height: 16),
-                            ],
-                          if (followingOnly &&
-                              !ActivityStore.instance.isFollowing(
-                                'Sara Mohamed',
-                              ) &&
-                              !ActivityStore.instance.isFollowing(
-                                'Ahmed Mostafa',
-                              ))
-                            const CardBox(
-                              child: Padding(
-                                padding: EdgeInsets.all(20),
-                                child: AppText(
-                                  'No posts from followed accounts yet. Explore and follow people to see their updates here.',
-                                ),
-                              ),
-                            ),
-                          if (!followingOnly ||
-                              ActivityStore.instance.isFollowing(
-                                'Sara Mohamed',
-                              ))
-                            PostCard(
-                              onJobs: widget.onJobs,
-                              saved: savedPosts.contains('sara'),
-                              onSave: () {
-                                setState(() {
-                                  if (savedPosts.contains('sara')) {
-                                    savedPosts.remove('sara');
-                                  } else {
-                                    savedPosts.add('sara');
-                                  }
-                                });
-                              },
-                              onMessage: showMessage,
-                            ),
-                          const SizedBox(height: 16),
-                          if (!followingOnly ||
-                              ActivityStore.instance.isFollowing(
-                                'Ahmed Mostafa',
-                              ))
-                            ProjectPost(
-                              onHire: widget.onHire,
-                              onMessage: showMessage,
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (!narrow) const SizedBox(width: 20),
-                    SizedBox(
-                      width: narrow ? double.infinity : 295,
-                      child: Column(
-                        children: [
-                          if (!followingOnly)
-                            WelcomeCard(onJobs: widget.onJobs),
-                          const SizedBox(height: 16),
-                          if (!followingOnly) TalentCard(onHire: widget.onHire),
-                          const SizedBox(height: 16),
-                          if (!followingOnly)
-                            TrendingCard(onSkillTap: widget.onSkillTap),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+        final header = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppText(
+              'Friday, October 23, 2026',
+              style: TextStyle(
+                color: (Theme.of(context).brightness == Brightness.dark
+                    ? orange
+                    : Colors.black45),
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 7),
+            AppText(
+              'Good morning, Hanna 👋',
+              style: TextStyle(
+                fontSize: 29,
+                fontWeight: FontWeight.w800,
+                fontFamily: displayFont,
+                fontFamilyFallback: const ['Roboto', 'Arial'],
+                color: (Theme.of(context).brightness == Brightness.dark
+                    ? canvas
+                    : navy),
+              ),
+            ),
+            const SizedBox(height: 22),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: AppText('Explore')),
+                ButtonSegment(value: true, label: AppText('Following')),
               ],
-            );
-          },
-        ),
-      ),
+              selected: {followingOnly},
+              onSelectionChanged: (values) =>
+                  setState(() => followingOnly = values.first),
+            ),
+            const SizedBox(height: 16),
+          ],
+        );
+        final composer = Column(
+          children: [
+            Composer(
+              canPost: _canPost,
+              onCreatePost: createPost,
+              onImageTap: showImageMessage,
+            ),
+            const SizedBox(height: 16),
+          ],
+        );
+        final featured = Column(
+          children: [
+            if (followingOnly &&
+                !ActivityStore.instance.isFollowing('Sara Mohamed') &&
+                !ActivityStore.instance.isFollowing('Ahmed Mostafa'))
+              const CardBox(
+                child: Padding(
+                  padding: EdgeInsets.all(20),
+                  child: AppText(
+                    'No posts from followed accounts yet. Explore and follow people to see their updates here.',
+                  ),
+                ),
+              ),
+            if (!followingOnly ||
+                ActivityStore.instance.isFollowing('Sara Mohamed'))
+              PostCard(
+                onJobs: widget.onJobs,
+                saved: savedPosts.contains('sara'),
+                onSave: () {
+                  setState(() {
+                    if (savedPosts.contains('sara')) {
+                      savedPosts.remove('sara');
+                    } else {
+                      savedPosts.add('sara');
+                    }
+                  });
+                },
+                onMessage: showMessage,
+              ),
+            const SizedBox(height: 16),
+            if (!followingOnly ||
+                ActivityStore.instance.isFollowing('Ahmed Mostafa'))
+              ProjectPost(onHire: widget.onHire, onMessage: showMessage),
+          ],
+        );
+        final sidebar = Column(
+          children: [
+            if (!followingOnly) WelcomeCard(onJobs: widget.onJobs),
+            const SizedBox(height: 16),
+            if (!followingOnly) TalentCard(onHire: widget.onHire),
+            const SizedBox(height: 16),
+            if (!followingOnly) TrendingCard(onSkillTap: widget.onSkillTap),
+          ],
+        );
+        if (isPhone(context)) {
+          return CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: pageInsets(context),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    SliverToBoxAdapter(child: header),
+                    SliverToBoxAdapter(child: composer),
+                    if (!followingOnly)
+                      SliverList.builder(
+                        itemCount: entries.length,
+                        itemBuilder: (_, i) => post(i),
+                      ),
+                    SliverToBoxAdapter(child: featured),
+                    SliverToBoxAdapter(child: sidebar),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+        return PageFrame(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final narrow =
+                  box.maxWidth < 900 &&
+                  !(widget.foldableOpen && box.maxWidth >= 600);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  header,
+                  Flex(
+                    direction: narrow ? Axis.vertical : Axis.horizontal,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExpandedIf(
+                        narrow: narrow,
+                        child: Column(
+                          children: [
+                            composer,
+                            if (!followingOnly)
+                              ...List.generate(entries.length, post),
+                            featured,
+                          ],
+                        ),
+                      ),
+                      if (!narrow) const SizedBox(width: 20),
+                      SizedBox(
+                        width: narrow ? double.infinity : 295,
+                        child: sidebar,
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }
@@ -500,16 +529,17 @@ class NewPostCard extends StatelessWidget {
             children: [
               const Icon(Icons.check_circle_outline, color: sky, size: 18),
               const SizedBox(width: 7),
-              AppText(
-                'Published',
-                style: TextStyle(
-                  color: (Theme.of(context).brightness == Brightness.dark
-                      ? orange
-                      : Colors.black54),
-                  fontSize: 12,
+              Expanded(
+                child: AppText(
+                  'Published',
+                  style: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark
+                        ? orange
+                        : Colors.black54),
+                    fontSize: 12,
+                  ),
                 ),
               ),
-              const Spacer(),
               PostCommentsButton(postId: postId, postAuthor: postAuthor),
             ],
           ),
@@ -589,7 +619,8 @@ class _PostCardState extends State<PostCard> {
     ProfileContentStore.instance.setRepost(
       sourceId: 'sara-post',
       author: 'Sara Mohamed',
-      text: 'A little look at a brand refresh I wrapped up this week ✨ The goal was to make a neighborhood coffee shop feel warm, familiar, and just a bit unexpected.',
+      text:
+          'A little look at a brand refresh I wrapped up this week ✨ The goal was to make a neighborhood coffee shop feel warm, familiar, and just a bit unexpected.',
       reposted: reposted,
     );
   }
@@ -840,7 +871,8 @@ class _ProjectPostState extends State<ProjectPost> {
       ProfileContentStore.instance.setRepost(
         sourceId: 'ahmed-post',
         author: 'Ahmed Mostafa',
-        text: 'We’re looking for a creative mind to help us shape the visual identity of our new product. Remote and flexible. Know someone great?',
+        text:
+            'We’re looking for a creative mind to help us shape the visual identity of our new product. Remote and flexible. Know someone great?',
         reposted: active,
       );
     }

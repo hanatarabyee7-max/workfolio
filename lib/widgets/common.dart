@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show DisplayFeatureState, DisplayFeatureType, ImageFilter;
 import 'dart:math' as math;
 
@@ -33,15 +34,66 @@ const ink = Color(0xff23344d);
 
 const displayFont = 'scale-variable';
 
-class AmbientBackground extends StatefulWidget {
+// Use the physical screen so rotation, the keyboard and a narrow desktop
+// window do not switch the rendering policy while a form is being edited.
+bool isPhone(BuildContext context) {
+  final platform = Theme.of(context).platform;
+  if (platform != TargetPlatform.iOS && platform != TargetPlatform.android) {
+    return false;
+  }
+  final display = View.of(context).display;
+  return display.size.shortestSide / display.devicePixelRatio < 600;
+}
+
+// Keep the form and background mounted as the browser reports keyboard insets.
+class FormViewport extends StatelessWidget {
+  const FormViewport({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    if (!isPhone(context)) return child;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: child,
+    );
+  }
+}
+
+Route<bool> formRoute(BuildContext context, WidgetBuilder builder) {
+  if (!isPhone(context)) return MaterialPageRoute<bool>(builder: builder);
+  return PageRouteBuilder<bool>(
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (context, _, _) => builder(context),
+  );
+}
+
+class AmbientBackground extends StatelessWidget {
   const AmbientBackground({super.key, this.isDark = false});
   final bool isDark;
 
   @override
-  State<AmbientBackground> createState() => _AmbientBackgroundState();
+  Widget build(BuildContext context) {
+    if (!isPhone(context)) return _MovingBackground(isDark: isDark);
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _LiquidBackgroundPainter(dark: isDark, phase: 0),
+        isComplex: true,
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
 }
 
-class _AmbientBackgroundState extends State<AmbientBackground>
+class _MovingBackground extends StatefulWidget {
+  const _MovingBackground({required this.isDark});
+  final bool isDark;
+
+  @override
+  State<_MovingBackground> createState() => _AmbientBackgroundState();
+}
+
+class _AmbientBackgroundState extends State<_MovingBackground>
     with SingleTickerProviderStateMixin {
   late final AnimationController _motion = AnimationController(
     vsync: this,
@@ -367,12 +419,37 @@ class WorkfolioLogoPainter extends CustomPainter {
   bool shouldRepaint(covariant WorkfolioLogoPainter oldDelegate) => false;
 }
 
+EdgeInsets pageInsets(BuildContext context) =>
+    EdgeInsets.all(FoldableLayout.hasFoldFeature(context) ? 12 : 28);
+
+// The text field handles each edit synchronously. Only the expensive result
+// list refresh waits for a pause in typing.
+mixin SearchRefresh<T extends StatefulWidget> on State<T> {
+  Timer? _pendingRefresh;
+  void refreshSearch(String query) {
+    _pendingRefresh?.cancel();
+    if (!isPhone(context) || query.isEmpty) {
+      setState(() {});
+      return;
+    }
+    _pendingRefresh = Timer(const Duration(milliseconds: 135), () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _pendingRefresh?.cancel();
+    super.dispose();
+  }
+}
+
 class PageFrame extends StatelessWidget {
   const PageFrame({super.key, required this.child});
   final Widget child;
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: EdgeInsets.all(FoldableLayout.hasFoldFeature(context) ? 12 : 28),
+    padding: pageInsets(context),
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1180),
@@ -446,6 +523,7 @@ class GlassSurface extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: BackdropFilter(
+        enabled: !isPhone(context),
         filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
         child: Container(
           width: double.infinity,
@@ -472,7 +550,7 @@ class GlassSurface extends StatelessWidget {
             boxShadow: [
               BoxShadow(
                 color: navy.withValues(alpha: dark ? .22 : .10),
-                blurRadius: 25,
+                blurRadius: isPhone(context) ? 6 : 25,
                 offset: const Offset(0, 9),
               ),
             ],

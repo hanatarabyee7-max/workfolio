@@ -57,8 +57,9 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
       case PaymentPurpose.project:
         return 'Payment is available only after an official offer is accepted by the client.';
       case PaymentPurpose.subscription:
-        if (account.companySubscriptionActive)
+        if (account.companySubscriptionActive) {
           return 'Your Business Suite Pro subscription is already active.';
+        }
         return account.accountType != 'Company' ||
                 account.companyAccessStage ==
                     CompanyAccessStage.applicationRequired ||
@@ -315,16 +316,12 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                             ],
                           ),
                         const SizedBox(height: 12),
-                        Row(
+                        const Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
-                              Icons.info_outline,
-                              size: 17,
-                              color: sky,
-                            ),
-                            const SizedBox(width: 7),
-                            const Expanded(
+                            Icon(Icons.info_outline, size: 17, color: sky),
+                            SizedBox(width: 7),
+                            Expanded(
                               child: AppText(
                                 'Payment methods depend on the connected provider and supported device. Payment credentials are entered only on the provider’s secure checkout.',
                                 style: TextStyle(fontSize: 12),

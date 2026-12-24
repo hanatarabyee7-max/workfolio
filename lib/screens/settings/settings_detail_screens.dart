@@ -203,7 +203,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
   final _old = TextEditingController(),
       _new = TextEditingController(),
       _confirm = TextEditingController();
-  bool _obscure = true;
+  final _visiblePasswords = <TextEditingController>{};
   String? _notice;
   @override
   void dispose() {
@@ -283,13 +283,25 @@ class _SecurityScreenState extends State<SecurityScreen> {
     padding: const EdgeInsets.only(bottom: 12),
     child: TextField(
       controller: c,
-      obscureText: _obscure,
+      obscureText: !_visiblePasswords.contains(c),
       decoration: InputDecoration(
         labelText: appString(context, label),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         suffixIcon: IconButton(
-          onPressed: () => setState(() => _obscure = !_obscure),
-          icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+          tooltip: _visiblePasswords.contains(c)
+              ? (widget.arabic ? 'إخفاء كلمة المرور' : 'Hide password')
+              : (widget.arabic ? 'إظهار كلمة المرور' : 'Show password'),
+          onPressed: () => setState(() {
+            if (!_visiblePasswords.remove(c)) {
+              _visiblePasswords.add(c);
+            }
+          }),
+          icon: Icon(
+            _visiblePasswords.contains(c)
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
+            color: Theme.of(context).brightness == Brightness.dark ? sky : navy,
+          ),
         ),
       ),
     ),

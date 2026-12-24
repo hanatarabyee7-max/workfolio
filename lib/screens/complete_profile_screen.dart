@@ -78,8 +78,9 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       _fields['Company website']!.text =
           prefs.getString('company_website') ?? '';
       final savedCountry = prefs.getString('profile_phone_country');
-      if (savedCountry != null && phoneCountries.contains(savedCountry))
+      if (savedCountry != null && phoneCountries.contains(savedCountry)) {
         _country = savedCountry;
+      }
       final savedPhone = prefs.getString('profile_phone') ?? '';
       final prefix = callingCode(_country);
       _fields['Phone number']!.text = savedPhone.startsWith(prefix)
@@ -102,13 +103,15 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                   withData: false,
                 ))?.files.map((file) => file.name).toList() ??
                 [];
-      if (mounted && files.isNotEmpty)
+      if (mounted && files.isNotEmpty) {
         setState(() => _companyDocuments[category] = files);
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: AppText('Could not open document picker.')),
         );
+      }
     }
   }
 
@@ -132,36 +135,64 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     super.dispose();
   }
 
+  final _documentsKey = GlobalKey();
+
+  void _reveal(BuildContext target, String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.removeCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(content: AppText(message), duration: const Duration(seconds: 3)),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !target.mounted) return;
+      Scrollable.ensureVisible(
+        target,
+        alignment: .25,
+        duration: const Duration(milliseconds: 180),
+      );
+    });
+  }
+
   Future<void> _save() async {
-    if (_saving ||
-        !_form.currentState!.validate() ||
-        (_type == 'Company' && !_hasCompanyDocuments))
+    if (_saving) return;
+    FocusScope.of(context).unfocus();
+    final invalid = _form.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      final first = invalid.reduce((a, b) {
+        double y(FormFieldState<Object?> field) =>
+            (field.context.findRenderObject() as RenderBox)
+                .localToGlobal(Offset.zero)
+                .dy;
+        return y(a) <= y(b) ? a : b;
+      });
+      _reveal(
+        first.context,
+        first.errorText == 'Required'
+            ? 'Complete the highlighted field to continue.'
+            : first.errorText ?? 'Complete the highlighted field to continue.',
+      );
       return;
+    }
+    final company = _type == 'Company';
+    if (company && !_hasCompanyDocuments) {
+      _reveal(
+        _documentsKey.currentContext!,
+        'Select both categories of company documents.',
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     setState(() => _saving = true);
     try {
-      final company = _type == 'Company';
-      if (company) {
-        final email = _value('Official business email');
-        if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: AppText('Enter a valid business email.')),
-          );
-          return;
-        }
-        final accepted = await Navigator.push<bool>(
+      final accepted = await Navigator.of(context).push<bool>(
+        formRoute(
           context,
-          MaterialPageRoute(builder: (_) => const CompanyTermsScreen()),
-        );
-        if (accepted != true || !mounted) return;
-      } else {
-        final accepted = await Navigator.push<bool>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => IndividualTermsScreen(accountType: _type!),
-          ),
-        );
-        if (accepted != true || !mounted) return;
-      }
+          (_) => company
+              ? const CompanyTermsScreen()
+              : IndividualTermsScreen(accountType: _type!),
+        ),
+      );
+      if (accepted != true || !mounted) return;
       final prefs = await SharedPreferences.getInstance();
       await AccountStore.instance.register(
         type: _type!,
@@ -274,9 +305,15 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         border: const OutlineInputBorder(),
       ),
       validator: required
-          ? (value) => value == null || value.trim().isEmpty
-                ? appString(context, 'Required')
-                : null
+          ? (value) {
+              final text = value?.trim() ?? '';
+              if (text.isEmpty) return 'Required';
+              if (label == 'Official business email' &&
+                  !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(text)) {
+                return 'Enter a valid business email.';
+              }
+              return null;
+            }
           : null,
     ),
   );
@@ -341,6 +378,13 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
             controller: _fields['Phone number'],
             keyboardType: TextInputType.phone,
             inputFormatters: [
+              TextInputFormatter.withFunction((old, next) {
+                final normalized = next.text.replaceAllMapped(
+                  RegExp('[٠-٩۰-۹]'),
+                  (match) => (match[0]!.codeUnitAt(0) % 16).toString(),
+                );
+                return next.copyWith(text: normalized);
+              }),
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(15),
             ],
@@ -351,13 +395,15 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
             validator: (value) {
               final digits = nationalPhoneNumber(_country, value ?? '');
               if (digits.length < 5 ||
-                  digits.length + callingCode(_country).length - 1 > 15)
+                  digits.length + callingCode(_country).length - 1 > 15) {
                 return 'Enter a valid phone number';
+              }
               if (_country.startsWith('Egypt|') &&
                   digits.length != 10 &&
                   digits.length != 8 &&
-                  digits.length != 9)
+                  digits.length != 9) {
                 return 'Enter a valid Egyptian phone number';
+              }
               return null;
             },
           ),
@@ -461,8 +507,9 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                   options: professionalWebsites,
                   selected: link.website,
                 );
-                if (mounted && _links.contains(link) && selected != null)
+                if (mounted && _links.contains(link) && selected != null) {
                   setState(() => link.website = selected);
+                }
               }),
             ),
             if (_links.length > 1)
@@ -509,15 +556,17 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
             border: const OutlineInputBorder(),
           ),
           validator: (value) {
-            if ((value ?? '').trim().isEmpty)
+            if ((value ?? '').trim().isEmpty) {
               return _links[i].website == null ? null : 'Enter URL';
+            }
             if (_links[i].website == null) return 'Select a website';
             final parsed = Uri.tryParse(_normalizedUrl(value!.trim()));
             if (parsed == null ||
                 !['http', 'https'].contains(parsed.scheme) ||
                 !parsed.host.contains('.') ||
-                parsed.host.contains(' '))
+                parsed.host.contains(' ')) {
               return 'Enter a valid URL';
+            }
             return null;
           },
         ),
@@ -528,6 +577,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    resizeToAvoidBottomInset: !isPhone(context),
     appBar: AppBar(title: const AppText('Complete your profile')),
     body: Stack(
       children: [
@@ -536,223 +586,237 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
             isDark: Theme.of(context).brightness == Brightness.dark,
           ),
         ),
-        Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 700),
-              child: GlassSurface(
-                radius: 26,
-                padding: const EdgeInsets.all(26),
-                child: Form(
-                  key: _form,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const AppText(
-                        'Complete your profile',
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800,
-                          fontFamily: displayFont,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const AppText(
-                        'Choose your account type and add your professional details.',
-                      ),
-                      const SizedBox(height: 20),
-                      TextFormField(
-                        initialValue: widget.fullName,
-                        readOnly: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Full name',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      TextFormField(
-                        initialValue: widget.email,
-                        readOnly: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Email address',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const AppText(
-                        'Email verification: Not verified · email service not connected',
-                        style: TextStyle(color: orange),
-                      ),
-                      const SizedBox(height: 18),
-                      DropdownButtonFormField<String>(
-                        initialValue: _type,
-                        decoration: const InputDecoration(
-                          labelText: 'Account type',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: ['Freelancer', 'Hirer', 'Company']
-                            .map(
-                              (type) => DropdownMenuItem(
-                                value: type,
-                                child: AppText(type),
-                              ),
-                            )
-                            .toList(),
-                        validator: (value) =>
-                            value == null ? 'Select an account type' : null,
-                        onChanged: widget.initialType == 'Company'
-                            ? null
-                            : (value) => setState(() => _type = value),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 28,
-                            backgroundImage: _photo == null
-                                ? null
-                                : MemoryImage(_photo!),
-                            child: _photo == null
-                                ? const Icon(Icons.person_outline)
-                                : null,
-                          ),
-                          const SizedBox(width: 12),
-                          OutlinedButton.icon(
-                            onPressed: () async {
-                              final image = await ImagePicker().pickImage(
-                                source: ImageSource.gallery,
-                                maxWidth: 800,
-                              );
-                              if (image == null) return;
-                              final bytes = await image.readAsBytes();
-                              if (mounted) setState(() => _photo = bytes);
-                            },
-                            icon: const Icon(Icons.image_outlined),
-                            label: AppText(
-                              _type == 'Company'
-                                  ? 'Company logo'
-                                  : 'Profile picture',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-                      _phoneField(),
-                      _choice('Location', _governorate, () async {
-                        final selected = await chooseProfileOption(
-                          context,
-                          title: 'Select governorate',
-                          options: egyptGovernorates,
-                          selected: _governorate,
-                        );
-                        if (mounted && selected != null)
-                          setState(() => _governorate = selected);
-                      }, required: true),
-                      if (_type == 'Company') ...[
-                        _field('Legal company name', required: true),
-                        _field('Company registration number', required: true),
-                        _field(
-                          'Official business email',
-                          required: true,
-                          keyboard: TextInputType.emailAddress,
-                        ),
-                        _field('Company industry', required: true),
-                        _field('About the company', required: true, lines: 3),
-                        _field('Company website', keyboard: TextInputType.url),
-                        const SizedBox(height: 12),
+        FormViewport(
+          child: Center(
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: isPhone(context)
+                  ? ScrollViewKeyboardDismissBehavior.onDrag
+                  : null,
+              padding: const EdgeInsets.all(20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 700),
+                child: GlassSurface(
+                  radius: 26,
+                  padding: const EdgeInsets.all(26),
+                  child: Form(
+                    key: _form,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         const AppText(
-                          'Legal documentation',
+                          'Complete your profile',
                           style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                            fontFamily: displayFont,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         const AppText(
-                          'Both document categories are required before accepting the company terms.',
+                          'Choose your account type and add your professional details.',
                         ),
-                        const SizedBox(height: 12),
-                        for (final category in _companyDocuments.keys) ...[
-                          CardBox(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                AppText(
-                                  category,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                        const SizedBox(height: 20),
+                        TextFormField(
+                          initialValue: widget.fullName,
+                          readOnly: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Full name',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          initialValue: widget.email,
+                          readOnly: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Email address',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const AppText(
+                          'Email verification: Not verified · email service not connected',
+                          style: TextStyle(color: orange),
+                        ),
+                        const SizedBox(height: 18),
+                        DropdownButtonFormField<String>(
+                          initialValue: _type,
+                          decoration: const InputDecoration(
+                            labelText: 'Account type',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: ['Freelancer', 'Hirer', 'Company']
+                              .map(
+                                (type) => DropdownMenuItem(
+                                  value: type,
+                                  child: AppText(type),
                                 ),
-                                const SizedBox(height: 6),
-                                OutlinedButton.icon(
-                                  onPressed: () =>
-                                      _chooseCompanyDocuments(category),
-                                  icon: const Icon(Icons.upload_file),
-                                  label: const AppText(
-                                    'Select legal documents',
-                                  ),
-                                ),
-                                for (final filename
-                                    in _companyDocuments[category]!)
-                                  ListTile(
-                                    dense: true,
-                                    contentPadding: EdgeInsets.zero,
-                                    leading: const Icon(
-                                      Icons.check_circle_outline,
-                                      color: sky,
-                                    ),
-                                    title: Text(filename),
-                                    trailing: IconButton(
-                                      tooltip: 'Remove document',
-                                      icon: const Icon(Icons.close),
-                                      onPressed: () => setState(
-                                        () => _companyDocuments[category]!
-                                            .remove(filename),
-                                      ),
-                                    ),
-                                  ),
-                              ],
+                              )
+                              .toList(),
+                          validator: (value) =>
+                              value == null ? 'Select an account type' : null,
+                          onChanged: widget.initialType == 'Company'
+                              ? null
+                              : (value) => setState(() => _type = value),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 28,
+                              backgroundImage: _photo == null
+                                  ? null
+                                  : MemoryImage(_photo!),
+                              child: _photo == null
+                                  ? const Icon(Icons.person_outline)
+                                  : null,
                             ),
+                            const SizedBox(width: 12),
+                            Flexible(
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  final image = await ImagePicker().pickImage(
+                                    source: ImageSource.gallery,
+                                    maxWidth: 800,
+                                  );
+                                  if (image == null) return;
+                                  final bytes = await image.readAsBytes();
+                                  if (mounted) setState(() => _photo = bytes);
+                                },
+                                icon: const Icon(Icons.image_outlined),
+                                label: AppText(
+                                  _type == 'Company'
+                                      ? 'Company logo'
+                                      : 'Profile picture',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        _phoneField(),
+                        _choice('Location', _governorate, () async {
+                          final selected = await chooseProfileOption(
+                            context,
+                            title: 'Select governorate',
+                            options: egyptGovernorates,
+                            selected: _governorate,
+                          );
+                          if (mounted && selected != null) {
+                            setState(() => _governorate = selected);
+                          }
+                        }, required: true),
+                        if (_type == 'Company') ...[
+                          _field('Legal company name', required: true),
+                          _field('Company registration number', required: true),
+                          _field(
+                            'Official business email',
+                            required: true,
+                            keyboard: TextInputType.emailAddress,
+                          ),
+                          _field('Company industry', required: true),
+                          _field('About the company', required: true, lines: 3),
+                          _field(
+                            'Company website',
+                            keyboard: TextInputType.url,
                           ),
                           const SizedBox(height: 12),
-                        ],
-                        const AppText(
-                          'Frontend preview: select sample documents only. Secure legal document upload and real review require the backend.',
-                          style: TextStyle(color: orange, fontSize: 12),
-                        ),
-                      ] else ...[
-                        _field('Professional title', required: true),
-                        _field('Bio / About me', lines: 3),
-                        _skillsField(),
-                        _field('Experience', lines: 3),
-                        _educationFields(),
-                        _professionalLinks(),
-                        if (_type != null)
-                          const AppText(
-                            'Identity and selfie verification are required before restricted features are unlocked.',
+                          AppText(
+                            'Legal documentation',
+                            key: _documentsKey,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                      ],
-                      const SizedBox(height: 20),
-                      FilledButton(
-                        onPressed:
-                            _saving ||
-                                (_type == 'Company' && !_hasCompanyDocuments)
-                            ? null
-                            : _save,
-                        child: AppText(
-                          _saving
-                              ? 'Saving…'
-                              : 'Continue to terms & conditions',
+                          const SizedBox(height: 6),
+                          const AppText(
+                            'Both document categories are required before accepting the company terms.',
+                          ),
+                          const SizedBox(height: 12),
+                          for (final category in _companyDocuments.keys) ...[
+                            CardBox(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  AppText(
+                                    category,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  OutlinedButton.icon(
+                                    onPressed: () =>
+                                        _chooseCompanyDocuments(category),
+                                    icon: const Icon(Icons.upload_file),
+                                    label: const AppText(
+                                      'Select legal documents',
+                                    ),
+                                  ),
+                                  for (final filename
+                                      in _companyDocuments[category]!)
+                                    ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(
+                                        Icons.check_circle_outline,
+                                        color: sky,
+                                      ),
+                                      title: Text(filename),
+                                      trailing: IconButton(
+                                        tooltip: 'Remove document',
+                                        icon: const Icon(Icons.close),
+                                        onPressed: () => setState(
+                                          () => _companyDocuments[category]!
+                                              .remove(filename),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          const AppText(
+                            'Frontend preview: select sample documents only. Secure legal document upload and real review require the backend.',
+                            style: TextStyle(color: orange, fontSize: 12),
+                          ),
+                        ] else ...[
+                          _field('Professional title', required: true),
+                          _field('Bio / About me', lines: 3),
+                          _skillsField(),
+                          _field('Experience', lines: 3),
+                          _educationFields(),
+                          _professionalLinks(),
+                          if (_type != null)
+                            const AppText(
+                              'Identity and selfie verification are required before restricted features are unlocked.',
+                            ),
+                        ],
+                        const SizedBox(height: 20),
+                        FilledButton(
+                          onPressed:
+                              _saving ||
+                                  (!isPhone(context) &&
+                                      _type == 'Company' &&
+                                      !_hasCompanyDocuments)
+                              ? null
+                              : _save,
+                          child: AppText(
+                            _saving
+                                ? 'Saving…'
+                                : 'Continue to terms & conditions',
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      const AppText(
-                        'Profile details are stored on this device until a backend is connected.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        const AppText(
+                          'Profile details are stored on this device until a backend is connected.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

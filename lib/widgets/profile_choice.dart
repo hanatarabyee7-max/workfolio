@@ -63,7 +63,7 @@ class _ProfileOptionDialogState extends State<_ProfileOptionDialog> {
           children: [
             TextField(
               controller: _search,
-              autofocus: true,
+              autofocus: !isPhone(context),
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
@@ -149,7 +149,7 @@ class _SkillDialogState extends State<_SkillDialog> {
           children: [
             TextField(
               controller: _search,
-              autofocus: true,
+              autofocus: !isPhone(context),
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),

@@ -55,16 +55,18 @@ class _CompanyBusinessDashboardState extends State<CompanyBusinessDashboard> {
     final team = request;
     if (team == null ||
         !AccountStore.instance.companySubscriptionActive ||
-        team.matches.isEmpty)
+        team.matches.isEmpty) {
       return;
+    }
     final draft = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (_) => _TeamContractDialog(team: team),
     );
     if (draft == null ||
         !mounted ||
-        !AccountStore.instance.companySubscriptionActive)
+        !AccountStore.instance.companySubscriptionActive) {
       return;
+    }
     final prefs = await SharedPreferences.getInstance();
     final next = [draft, ...contracts];
     if (await prefs.setStringList(
@@ -405,12 +407,13 @@ class _TeamRequestDialogState extends State<_TeamRequestDialog> {
                     allowMultiple: true,
                     withData: false,
                   );
-                  if (mounted && selection != null)
+                  if (mounted && selection != null) {
                     setState(
                       () => files = selection.files
                           .map((file) => file.name)
                           .toList(),
                     );
+                  }
                 },
                 icon: const Icon(Icons.upload_file),
                 label: const AppText('Attach project brief'),
@@ -434,7 +437,7 @@ class _TeamRequestDialogState extends State<_TeamRequestDialog> {
         onPressed: roles.isEmpty
             ? null
             : () {
-                if (form.currentState!.validate())
+                if (form.currentState!.validate()) {
                   Navigator.pop(
                     context,
                     _TeamRequest(
@@ -444,6 +447,7 @@ class _TeamRequestDialogState extends State<_TeamRequestDialog> {
                       files: List.of(files),
                     ),
                   );
+                }
               },
         child: const AppText('Recommend team'),
       ),
@@ -543,8 +547,9 @@ class _TeamContractDialogState extends State<_TeamContractDialog> {
                     firstDate: now,
                     lastDate: now.add(const Duration(days: 730)),
                   );
-                  if (result != null && mounted)
+                  if (result != null && mounted) {
                     setState(() => deadline = result);
+                  }
                 },
                 icon: const Icon(Icons.calendar_today),
                 label: AppText(
@@ -573,7 +578,7 @@ class _TeamContractDialogState extends State<_TeamContractDialog> {
         onPressed: deadline == null
             ? null
             : () {
-                if (form.currentState!.validate())
+                if (form.currentState!.validate()) {
                   Navigator.pop(context, <String, dynamic>{
                     'title': widget.team.title,
                     'scope': scope.text.trim(),
@@ -584,6 +589,7 @@ class _TeamContractDialogState extends State<_TeamContractDialog> {
                     'terms': terms.text.trim(),
                     'deadline': deadline!.toIso8601String(),
                   });
+                }
               },
         child: const AppText('Save contract draft'),
       ),

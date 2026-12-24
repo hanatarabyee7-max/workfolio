@@ -41,6 +41,13 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    if (new URLSearchParams(location.search).get('perf') === '1') {
+      const timing = document.createElement('script');
+      timing.src = 'keyboard-timing.js';
+      document.body.appendChild(timing);
+    }
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

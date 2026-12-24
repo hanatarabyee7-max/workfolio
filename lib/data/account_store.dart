@@ -43,8 +43,9 @@ class AccountStore extends ChangeNotifier {
   DateTime? get companySubscriptionExpiresAt => _confirmedCompanyExpiresAt;
   CompanyAccessStage get companyAccessStage {
     if (companySubscriptionActive) return CompanyAccessStage.active;
-    if (!companyTermsAccepted || verificationFiles.length < 2)
+    if (!companyTermsAccepted || verificationFiles.length < 2) {
       return CompanyAccessStage.applicationRequired;
+    }
     if (isVerified) return CompanyAccessStage.paymentRequired;
     return CompanyAccessStage.underReview;
   }
@@ -72,8 +73,9 @@ class AccountStore extends ChangeNotifier {
         accountEmail.toLowerCase() != companyAccountEmail.toLowerCase() ||
         !isVerified ||
         !companyTermsAccepted ||
-        verificationFiles.length < 2)
+        verificationFiles.length < 2) {
       return;
+    }
     _confirmedCompanyExpiresAt = expiresAt;
     notifyListeners();
   }
@@ -87,8 +89,9 @@ class AccountStore extends ChangeNotifier {
         accountEmail.isEmpty ||
         accountEmail.toLowerCase() != companyAccountEmail.toLowerCase() ||
         !companyTermsAccepted ||
-        verificationFiles.length < 2)
+        verificationFiles.length < 2) {
       return;
+    }
     isVerified = approved;
     verificationSubmitted = true;
     if (!approved) _confirmedCompanyExpiresAt = null;
@@ -108,8 +111,9 @@ class AccountStore extends ChangeNotifier {
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
     final newEmail = prefs.getString('profile_email') ?? '';
-    if (newEmail.toLowerCase() != accountEmail.toLowerCase())
+    if (newEmail.toLowerCase() != accountEmail.toLowerCase()) {
       _confirmedCompanyExpiresAt = null;
+    }
     accountEmail = newEmail;
     accountName = prefs.getString('profile_name') ?? '';
     accountType = prefs.getString('account_type') ?? accountType;

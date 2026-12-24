@@ -52,6 +52,7 @@ class TopBar extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(25),
         child: BackdropFilter(
+          enabled: !isPhone(context),
           filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
           child: Container(
             height: compact ? 112 : 76,

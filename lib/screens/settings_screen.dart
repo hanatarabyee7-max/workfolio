@@ -34,7 +34,6 @@ class _SettingsPageState extends State<SettingsPage> {
   bool pushNotifications = true;
   bool messagesOnly = false;
 
-  bool profileVisible = true;
   bool showAvailability = true;
 
   bool _loading = true;
@@ -61,7 +60,6 @@ class _SettingsPageState extends State<SettingsPage> {
       pushNotifications = p.getBool('settings_push_notifications') ?? true;
       messagesOnly = p.getBool('settings_messages_only') ?? false;
 
-      profileVisible = p.getBool('settings_profile_visible') ?? true;
       showAvailability = p.getBool('settings_show_availability') ?? true;
 
       _loading = false;
@@ -214,18 +212,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         Column(
                           children: [
                             _switch(
-                              Icons.visibility_outlined,
-                              labels.publicProfile,
-                              labels.publicProfileSub,
-                              profileVisible,
-                              (v) => _saveBool(
-                                'settings_profile_visible',
-                                v,
-                                () => profileVisible = v,
-                              ),
-                            ),
-                            _divider(),
-                            _switch(
                               Icons.work_outline,
                               labels.availability,
                               labels.availabilitySub,
@@ -243,7 +229,8 @@ class _SettingsPageState extends State<SettingsPage> {
                               'Private messages, reports and safety alerts',
                               () => _open(
                                 const SettingsPopup(
-                                  title: 'Privacy Policy — Private Messages & Safety',
+                                  title:
+                                      'Privacy Policy — Private Messages & Safety',
                                   child: TermsSections(chatPrivacyTerms),
                                 ),
                               ),
@@ -490,13 +477,13 @@ class _SettingsPageState extends State<SettingsPage> {
       context: context,
       builder: (c) => SettingsPopup(
         title: title,
-        child: AppText(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
             child: const AppText('OK'),
           ),
         ],
+        child: AppText(body),
       ),
     );
   }
@@ -511,7 +498,6 @@ class _SettingsPageState extends State<SettingsPage> {
       context: context,
       builder: (c) => SettingsPopup(
         title: title,
-        child: AppText(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
@@ -525,6 +511,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: AppText(confirm, style: const TextStyle(color: orange)),
           ),
         ],
+        child: AppText(message),
       ),
     );
   }
@@ -595,8 +582,6 @@ class _SettingsLabels {
     required this.messagesOnlySub,
     required this.privacy,
     required this.privacySub,
-    required this.publicProfile,
-    required this.publicProfileSub,
     required this.availability,
     required this.availabilitySub,
     required this.preferences,
@@ -639,8 +624,6 @@ class _SettingsLabels {
       messagesOnlySub,
       privacy,
       privacySub,
-      publicProfile,
-      publicProfileSub,
       availability,
       availabilitySub,
       preferences,
@@ -683,8 +666,6 @@ class _SettingsLabels {
     messagesOnlySub: 'Limit push alerts to direct messages',
     privacy: 'Privacy',
     privacySub: 'Control what other people can see',
-    publicProfile: 'Public profile',
-    publicProfileSub: 'Let people discover your profile and portfolio',
     availability: 'Show availability',
     availabilitySub: 'Let clients know you are open to opportunities',
     preferences: 'Preferences',
@@ -705,7 +686,8 @@ class _SettingsLabels {
     logout: 'Log out',
     logoutTitle: 'Log out?',
     logoutMessage: 'Are you sure you want to log out of Workfolio?',
-    logoutBackend: 'Authentication is not connected yet. Connect the logout action to your backend to end the real session.',
+    logoutBackend:
+        'Authentication is not connected yet. Connect the logout action to your backend to end the real session.',
     deleteAccount: 'Delete account',
   );
 }

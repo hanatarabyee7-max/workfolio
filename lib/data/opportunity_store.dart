@@ -197,14 +197,16 @@ class OpportunityStore extends ChangeNotifier {
               employmentType,
               location,
               requirements,
-            ].any((value) => value.trim().isEmpty)))
+            ].any((value) => value.trim().isEmpty))) {
       return null;
+    }
     final prefs = await SharedPreferences.getInstance();
     if (!AccountStore.instance.canPublishOpportunities) return null;
     final existing = _read(prefs);
     if (AccountStore.instance.accountType == 'Hirer' &&
-        _used(existing) >= freeRecruiterWeeklyOfferLimit)
+        _used(existing) >= freeRecruiterWeeklyOfferLimit) {
       return null;
+    }
     final savedName = prefs.getString('profile_name')?.trim();
     final listing = OpportunityListing(
       id: 'opportunity-${DateTime.now().microsecondsSinceEpoch}',
@@ -229,8 +231,9 @@ class OpportunityStore extends ChangeNotifier {
     if (!await prefs.setStringList(
       _key,
       next.map((item) => jsonEncode(item.toJson())).toList(),
-    ))
+    )) {
       return null;
+    }
     listings = List.unmodifiable(next);
     notifyListeners();
     return listing;

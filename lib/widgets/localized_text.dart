@@ -183,6 +183,12 @@ const Map<String, String> _arabic = {
       'يجب الموافقة على توثيق الشركة قبل الدفع.',
   'Payment is available only after an official offer is accepted by the client.':
       'الدفع متاح فقط بعد قبول العميل للعرض الرسمي.',
+  'Complete the highlighted field to continue.': 'كمّل الخانة المحددة عشان تتابع.',
+  'Select both categories of company documents.': 'اختار المستندات المطلوبة في القسمين.',
+  'Select an account type': 'اختار نوع الحساب',
+  'Enter a valid phone number': 'اكتب رقم تليفون صحيح',
+  'Enter a valid Egyptian phone number': 'اكتب رقم تليفون مصري صحيح',
+  'Enter a valid business email.': 'اكتب بريد إلكتروني صحيح للشركة.',
   'Legal approval required': 'الموافقة القانونية مطلوبة',
   'Spending overview': 'ملخص الإنفاق',
   'Earnings overview': 'ملخص الأرباح',
@@ -426,9 +432,7 @@ const Map<String, String> _arabic = {
   'Limit push alerts to direct messages':
       'اقتصار التنبيهات الفورية على الرسائل المباشرة',
   'Control what other people can see': 'تحكم فيما يمكن للآخرين رؤيته',
-  'Public profile': 'ملف شخصي عام',
-  'Let people discover your profile and portfolio':
-      'اسمح للآخرين بالعثور على ملفك ومعرض أعمالك',
+  'Available for work': 'متاح للعمل',
   'Show availability': 'إظهار حالة التوفر',
   'Let clients know you are open to opportunities':
       'أخبر العملاء أنك منفتح على الفرص',

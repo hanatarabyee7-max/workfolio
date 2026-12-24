@@ -34,8 +34,10 @@ class OpportunityPostingButton extends StatelessWidget {
     ]),
     builder: (context, _) {
       final account = AccountStore.instance;
-      if (account.accountType != 'Hirer' && !account.companySubscriptionActive)
+      if (account.accountType != 'Hirer' &&
+          !account.companySubscriptionActive) {
         return const SizedBox.shrink();
+      }
       final remaining = OpportunityStore.instance.remainingWeeklyOffers;
       final allowed = OpportunityStore.instance.canPublish;
       return Column(
@@ -148,8 +150,9 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
   }
 
   Future<void> _submit() async {
-    if (saving || !OpportunityStore.instance.canPublish || amount == null)
+    if (saving || !OpportunityStore.instance.canPublish || amount == null) {
       return;
+    }
     if (!_form.currentState!.validate()) return;
     if (deadline == null) {
       setState(() => formError = 'Select a deadline before publishing.');
@@ -180,14 +183,16 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
         Navigator.pop(context, listing);
       } else {
         setState(
-          () => formError = 'Could not publish. Check verification, pricing and required fields.',
+          () => formError =
+              'Could not publish. Check verification, pricing and required fields.',
         );
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => formError = 'Could not save the opportunity. Try again.',
         );
+      }
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -212,8 +217,9 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
       ),
       validator: (value) {
         if (required && (value ?? '').trim().isEmpty) return 'Required';
-        if (key == 'description' && (value ?? '').trim().length < 10)
+        if (key == 'description' && (value ?? '').trim().length < 10) {
           return 'Add a little more detail';
+        }
         return null;
       },
     ),
@@ -357,8 +363,9 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
                                 )
                                 .toList(),
                             onChanged: (value) {
-                              if (value != null)
+                              if (value != null) {
                                 setState(() => salaryPeriod = value);
+                              }
                             },
                           ),
                           const SizedBox(height: 14),
@@ -410,8 +417,9 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
                               firstDate: now,
                               lastDate: now.add(const Duration(days: 730)),
                             );
-                            if (picked != null && mounted)
+                            if (picked != null && mounted) {
                               setState(() => deadline = picked);
+                            }
                           },
                           icon: const Icon(Icons.calendar_month),
                           label: AppText(
@@ -419,8 +427,9 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
                                 ? (isProject
                                       ? 'Project deadline'
                                       : 'Application deadline')
-                                : MaterialLocalizations.of(context)
-                                      .formatMediumDate(deadline!),
+                                : MaterialLocalizations.of(
+                                    context,
+                                  ).formatMediumDate(deadline!),
                           ),
                         ),
                         const SizedBox(height: 6),

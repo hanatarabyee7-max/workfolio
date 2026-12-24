@@ -18,7 +18,8 @@ class SearchPage extends StatefulWidget {
   State<SearchPage> createState() => _SearchPageState();
 }
 
-class _SearchPageState extends State<SearchPage> {
+class _SearchPageState extends State<SearchPage>
+    with SearchRefresh<SearchPage> {
   late final _search = TextEditingController(text: widget.query);
   String category = 'All';
   bool matches(String content) =>
@@ -55,7 +56,7 @@ class _SearchPageState extends State<SearchPage> {
           const SizedBox(height: 16),
           TextField(
             controller: _search,
-            onChanged: (_) => setState(() {}),
+            onChanged: refreshSearch,
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search),
               labelText: 'Professionals, skills, companies, opportunities',

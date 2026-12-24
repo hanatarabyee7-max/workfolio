@@ -16,7 +16,7 @@ class JobsPage extends StatefulWidget {
   State<JobsPage> createState() => _JobsPageState();
 }
 
-class _JobsPageState extends State<JobsPage> {
+class _JobsPageState extends State<JobsPage> with SearchRefresh<JobsPage> {
   late TextEditingController searchController;
 
   final Set<String> savedJobs = {};
@@ -361,7 +361,8 @@ class _JobsPageState extends State<JobsPage> {
                       ),
                       const SizedBox(height: 8),
                       AppText(
-                        listing?.description ?? 'Explore this opportunity and find out if it matches your skills and career goals.',
+                        listing?.description ??
+                            'Explore this opportunity and find out if it matches your skills and career goals.',
                         style: TextStyle(
                           color:
                               (Theme.of(context).brightness == Brightness.dark
@@ -540,59 +541,69 @@ class _JobsPageState extends State<JobsPage> {
     );
   }
 
+  Widget _cards(int count, IndexedWidgetBuilder builder) {
+    if (isPhone(context))
+      return SliverList.builder(itemCount: count, itemBuilder: builder);
+    return Column(children: List.generate(count, (i) => builder(context, i)));
+  }
+
+  Widget _block(Widget child) =>
+      isPhone(context) ? SliverToBoxAdapter(child: child) : child;
+
   Widget buildJobList(
     List<(String, String, String, String, String, String)> jobs,
   ) {
     if (jobs.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 30),
-        child: Center(
-          child: Column(
-            children: [
-              Icon(
-                Icons.search_off,
-                size: 42,
-                color: (Theme.of(context).brightness == Brightness.dark
-                    ? sky
-                    : Colors.black26),
-              ),
-              const SizedBox(height: 10),
-              AppText(
-                'No jobs found',
-                style: TextStyle(
+      return _block(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 30),
+          child: Center(
+            child: Column(
+              children: [
+                Icon(
+                  Icons.search_off,
+                  size: 42,
                   color: (Theme.of(context).brightness == Brightness.dark
-                      ? orange
-                      : Colors.black54),
-                  fontWeight: FontWeight.w600,
+                      ? sky
+                      : Colors.black26),
                 ),
-              ),
-              AppText(
-                'Try changing your search or filters.',
-                style: TextStyle(
-                  color: (Theme.of(context).brightness == Brightness.dark
-                      ? orange
-                      : Colors.black38),
+                const SizedBox(height: 10),
+                AppText(
+                  'No jobs found',
+                  style: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark
+                        ? orange
+                        : Colors.black54),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-            ],
+                AppText(
+                  'Try changing your search or filters.',
+                  style: TextStyle(
+                    color: (Theme.of(context).brightness == Brightness.dark
+                        ? orange
+                        : Colors.black38),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
 
-    return Column(
-      children: jobs.map((job) {
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: JobCard(
-            job: job,
-            isSaved: savedJobs.contains(jobId(job)),
-            onTap: () => showJobDetails(job),
-            onBookmark: () => toggleBookmark(job),
-          ),
-        );
-      }).toList(),
-    );
+    return _cards(jobs.length, (_, i) {
+      final job = jobs[i];
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: JobCard(
+          job: job,
+          isSaved: savedJobs.contains(jobId(job)),
+          onTap: () => showJobDetails(job),
+          onBookmark: () => toggleBookmark(job),
+        ),
+      );
+    });
   }
 
   @override
@@ -618,206 +629,239 @@ class _JobsPageState extends State<JobsPage> {
     final recommended = getFilteredJobs(jobsData);
     final recent = getFilteredJobs(recentJobs);
 
-    return PageFrame(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppText(
-            'Find your next opportunity',
-            style: TextStyle(
-              fontSize: 28,
-              color: (Theme.of(context).brightness == Brightness.dark
-                  ? canvas
-                  : navy),
-              fontWeight: FontWeight.w800,
-              fontFamily: displayFont,
-              fontFamilyFallback: const ['Roboto', 'Arial'],
-            ),
-          ),
-          const SizedBox(height: 7),
-          AppText(
-            'Curated roles where your ideas can make a difference.',
-            style: TextStyle(
-              color: (Theme.of(context).brightness == Brightness.dark
-                  ? orange
-                  : Colors.black54),
-            ),
-          ),
-          if ((AccountStore.instance.accountType == 'Hirer' ||
-              AccountStore.instance.companySubscriptionActive)) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: OpportunityPostingButton(
-                initialProject: projectsOnly,
-                onPublished: (listing) => setState(() {
-                  projectsOnly = listing.isProject;
-                  selectedMode = 'All';
-                  searchController.clear();
-                }),
+    final sections = <Widget>[
+      _block(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppText(
+              'Find your next opportunity',
+              style: TextStyle(
+                fontSize: 28,
+                color: (Theme.of(context).brightness == Brightness.dark
+                    ? canvas
+                    : navy),
+                fontWeight: FontWeight.w800,
+                fontFamily: displayFont,
+                fontFamilyFallback: const ['Roboto', 'Arial'],
               ),
             ),
-          ],
-          const SizedBox(height: 20),
-
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: AppText('Job vacancies')),
-              ButtonSegment(value: true, label: AppText('Freelance projects')),
+            const SizedBox(height: 7),
+            AppText(
+              'Curated roles where your ideas can make a difference.',
+              style: TextStyle(
+                color: (Theme.of(context).brightness == Brightness.dark
+                    ? orange
+                    : Colors.black54),
+              ),
+            ),
+            if ((AccountStore.instance.accountType == 'Hirer' ||
+                AccountStore.instance.companySubscriptionActive)) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OpportunityPostingButton(
+                  initialProject: projectsOnly,
+                  onPublished: (listing) => setState(() {
+                    projectsOnly = listing.isProject;
+                    selectedMode = 'All';
+                    searchController.clear();
+                  }),
+                ),
+              ),
             ],
-            selected: {projectsOnly},
-            onSelectionChanged: (values) =>
-                setState(() => projectsOnly = values.first),
-          ),
-          const SizedBox(height: 16),
-          // Search and Filters
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 46,
-                  child: GlassSurface(
-                    radius: 12,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: Center(
-                            child: Icon(
-                              Icons.search,
-                              color:
-                                  Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? sky
-                                  : Colors.black45,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: TextField(
-                            controller: searchController,
-                            textAlignVertical: TextAlignVertical.center,
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText: appString(
-                                context,
-                                'Title, skill, or company',
+            const SizedBox(height: 20),
+
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: AppText('Job vacancies')),
+                ButtonSegment(
+                  value: true,
+                  label: AppText('Freelance projects'),
+                ),
+              ],
+              selected: {projectsOnly},
+              onSelectionChanged: (values) =>
+                  setState(() => projectsOnly = values.first),
+            ),
+            const SizedBox(height: 16),
+            // Search and Filters
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: GlassSurface(
+                      radius: 12,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Center(
+                              child: Icon(
+                                Icons.search,
+                                color:
+                                    Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? sky
+                                    : Colors.black45,
                               ),
-                              border: InputBorder.none,
-                              isDense: true,
-                              contentPadding: EdgeInsets.zero,
                             ),
                           ),
-                        ),
-                        if (searchController.text.isNotEmpty)
-                          GestureDetector(
-                            onTap: () {
-                              searchController.clear();
-                              setState(() {});
-                            },
-                            child: Icon(
-                              Icons.close,
-                              color:
-                                  (Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? sky
-                                  : Colors.black45),
-                              size: 19,
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: TextField(
+                              controller: searchController,
+                              textAlignVertical: TextAlignVertical.center,
+                              onChanged: refreshSearch,
+                              decoration: InputDecoration(
+                                hintText: appString(
+                                  context,
+                                  'Title, skill, or company',
+                                ),
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
                             ),
                           ),
-                      ],
+                          if (searchController.text.isNotEmpty)
+                            GestureDetector(
+                              onTap: () {
+                                searchController.clear();
+                                setState(() {});
+                              },
+                              child: Icon(
+                                Icons.close,
+                                color:
+                                    (Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? sky
+                                    : Colors.black45),
+                                size: 19,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton.icon(
-                onPressed: showFilters,
-                icon: const Icon(Icons.tune, size: 18),
-                label: const AppText('Filters'),
-              ),
-            ],
-          ),
-
-          if (selectedMode != 'All') ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Chip(
-                  label: AppText(selectedMode),
-                  deleteIcon: const Icon(Icons.close, size: 16),
-                  onDeleted: () {
-                    setState(() => selectedMode = 'All');
-                  },
+                const SizedBox(width: 10),
+                OutlinedButton.icon(
+                  onPressed: showFilters,
+                  icon: const Icon(Icons.tune, size: 18),
+                  label: const AppText('Filters'),
                 ),
               ],
             ),
+
+            if (selectedMode != 'All') ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Chip(
+                    label: AppText(selectedMode),
+                    deleteIcon: const Icon(Icons.close, size: 16),
+                    onDeleted: () {
+                      setState(() => selectedMode = 'All');
+                    },
+                  ),
+                ],
+              ),
+            ],
+
+            const SizedBox(height: 24),
+
+            if (posted.isNotEmpty) ...[
+              const AppText(
+                'Recently posted opportunities',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+            ],
           ],
-
-          const SizedBox(height: 24),
-
-          if (posted.isNotEmpty) ...[
-            const AppText(
-              'Recently posted opportunities',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+      ),
+      if (posted.isNotEmpty)
+        _cards(posted.length, (_, i) {
+          final listing = posted[i];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: JobCard(
+              key: ValueKey(listing.id),
+              job: listing.card,
+              isSaved: savedJobs.contains(listing.id),
+              onTap: () => showJobDetails(listing.card, listing: listing),
+              onBookmark: () =>
+                  toggleBookmark(listing.card, listingId: listing.id),
+            ),
+          );
+        }),
+      _block(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (posted.isNotEmpty) const SizedBox(height: 8),
+            // Recommended
+            AppText(
+              'Recommended for you',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                fontFamily: displayFont,
+                fontFamilyFallback: const ['Roboto', 'Arial'],
+                color: (Theme.of(context).brightness == Brightness.dark
+                    ? canvas
+                    : navy),
+              ),
             ),
             const SizedBox(height: 12),
-            for (final listing in posted)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: JobCard(
-                  key: ValueKey(listing.id),
-                  job: listing.card,
-                  isSaved: savedJobs.contains(listing.id),
-                  onTap: () => showJobDetails(listing.card, listing: listing),
-                  onBookmark: () =>
-                      toggleBookmark(listing.card, listingId: listing.id),
-                ),
-              ),
-            const SizedBox(height: 8),
           ],
-          // Recommended
-          AppText(
-            'Recommended for you',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              fontFamily: displayFont,
-              fontFamilyFallback: const ['Roboto', 'Arial'],
-              color: (Theme.of(context).brightness == Brightness.dark
-                  ? canvas
-                  : navy),
+        ),
+      ),
+      buildJobList(recommended),
+      _block(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 8),
+
+            // Recently added
+            AppText(
+              'Recently added',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                fontFamily: displayFont,
+                fontFamilyFallback: const ['Roboto', 'Arial'],
+                color: (Theme.of(context).brightness == Brightness.dark
+                    ? canvas
+                    : navy),
+              ),
             ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+      buildJobList(recent),
+      _block(const SizedBox(height: 20)),
+    ];
+    if (isPhone(context))
+      return CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: pageInsets(context),
+            sliver: SliverMainAxisGroup(slivers: sections),
           ),
-          const SizedBox(height: 12),
-
-          buildJobList(recommended),
-
-          const SizedBox(height: 8),
-
-          // Recently added
-          AppText(
-            'Recently added',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              fontFamily: displayFont,
-              fontFamilyFallback: const ['Roboto', 'Arial'],
-              color: (Theme.of(context).brightness == Brightness.dark
-                  ? canvas
-                  : navy),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          buildJobList(recent),
-
-          const SizedBox(height: 20),
         ],
+      );
+    return PageFrame(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: sections,
       ),
     );
   }

@@ -200,8 +200,9 @@ class _WorkfolioAppState extends State<WorkfolioApp> {
         ),
       ),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(_textScale)),
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(_textScale)),
         child: child ?? const SizedBox.shrink(),
       ),
       home: WorkfolioHome(
@@ -257,8 +258,9 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
   void _onAuthenticated() {
     setState(() {
       authenticated = true;
-      if (AccountStore.instance.accountType == 'Company')
+      if (AccountStore.instance.accountType == 'Company') {
         current = Section.business;
+      }
     });
     if (AccountStore.instance.accountType == 'Company') return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -509,19 +511,36 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
                 Expanded(
                   child: ClipRect(
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
+                      duration: Duration(
+                        milliseconds: isPhone(context) ? 140 : 260,
+                      ),
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: const Offset(0, .012),
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: child,
-                        ),
-                      ),
+                      layoutBuilder: isPhone(context)
+                          ? (child, previous) =>
+                                child ?? const SizedBox.shrink()
+                          : AnimatedSwitcher.defaultLayoutBuilder,
+                      transitionBuilder: (child, animation) {
+                        if (isPhone(context)) {
+                          return SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, .012),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
+                          );
+                        }
+                        return FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, .012),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        );
+                      },
                       child: KeyedSubtree(
                         key: ValueKey(
                           '${current.name}:${selectedTalent ?? ''}',

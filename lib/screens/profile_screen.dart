@@ -324,8 +324,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                     withData: true,
                                     type: FileType.any,
                                   );
-                              if (result == null || !dialogContext.mounted)
+                              if (result == null || !dialogContext.mounted) {
                                 return;
+                              }
                               final file = result.files.single;
                               refreshDialog(() {
                                 if (file.size > 2 * 1024 * 1024 ||
@@ -341,11 +342,12 @@ class _ProfilePageState extends State<ProfilePage> {
                               });
                             }
                           } catch (_) {
-                            if (dialogContext.mounted)
+                            if (dialogContext.mounted) {
                               refreshDialog(
                                 () => attachmentError =
                                     'Could not open the media picker. Try again.',
                               );
+                            }
                           }
                         },
                         icon: Icon(
@@ -423,10 +425,11 @@ class _ProfilePageState extends State<ProfilePage> {
         _showMessage('Portfolio work added.');
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         _showMessage(
           'Could not save this attachment. Local storage may be full.',
         );
+      }
     }
   }
 
@@ -750,12 +753,15 @@ Shared from Workfolio.
           );
         }
 
-        return _buildProfile();
+        return _buildProfile(
+          showAvailability:
+              snapshot.data!.getBool('settings_show_availability') ?? true,
+        );
       },
     );
   }
 
-  Widget _buildProfile() {
+  Widget _buildProfile({required bool showAvailability}) {
     return PageFrame(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -818,6 +824,17 @@ Shared from Workfolio.
                               : ink),
                         ),
                       ),
+                      if (showAvailability) ...[
+                        const SizedBox(height: 10),
+                        const Chip(
+                          avatar: Icon(
+                            Icons.circle,
+                            color: Color(0xff16803d),
+                            size: 10,
+                          ),
+                          label: AppText('Available for work'),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       Text(
                         bio,
@@ -1231,7 +1248,7 @@ Shared from Workfolio.
                               : entry.fileName != null,
                         )
                         .toList();
-                    if (added.isEmpty)
+                    if (added.isEmpty) {
                       return _showSamplePortfolio && _mediaPhotos
                           ? const SizedBox.shrink()
                           : Padding(
@@ -1242,6 +1259,7 @@ Shared from Workfolio.
                                     : 'No files uploaded yet.',
                               ),
                             );
+                    }
 
                     return Padding(
                       padding: const EdgeInsets.only(top: 12),
