@@ -318,9 +318,37 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
             ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 620, maxHeight: 680),
-              child: GlassSurface(
-                radius: 26,
+              child: Container(
+                width: double.infinity,
                 padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(26),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: Theme.of(context).brightness == Brightness.dark
+                        ? const [
+                            Color(0xff29394d),
+                            Color(0xff202b3a),
+                            Color(0xff182536),
+                          ]
+                        : const [
+                            Color(0xfffcfdff),
+                            Color(0xffeaf3fc),
+                            Color(0xfff7fbff),
+                          ],
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: .96),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xff0f357d).withValues(alpha: .16),
+                      blurRadius: 14,
+                      offset: const Offset(0, 9),
+                    ),
+                  ],
+                ),
                 child: Material(
                   color: Colors.transparent,
                   child: SingleChildScrollView(

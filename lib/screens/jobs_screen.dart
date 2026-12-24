@@ -542,8 +542,9 @@ class _JobsPageState extends State<JobsPage> with SearchRefresh<JobsPage> {
   }
 
   Widget _cards(int count, IndexedWidgetBuilder builder) {
-    if (isPhone(context))
+    if (isPhone(context)) {
       return SliverList.builder(itemCount: count, itemBuilder: builder);
+    }
     return Column(children: List.generate(count, (i) => builder(context, i)));
   }
 
@@ -849,7 +850,7 @@ class _JobsPageState extends State<JobsPage> with SearchRefresh<JobsPage> {
       buildJobList(recent),
       _block(const SizedBox(height: 20)),
     ];
-    if (isPhone(context))
+    if (isPhone(context)) {
       return CustomScrollView(
         slivers: [
           SliverPadding(
@@ -858,6 +859,7 @@ class _JobsPageState extends State<JobsPage> with SearchRefresh<JobsPage> {
           ),
         ],
       );
+    }
     return PageFrame(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
