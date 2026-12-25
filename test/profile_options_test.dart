@@ -204,8 +204,11 @@ void main() {
     await tester.tap(upload);
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('Choose photo'), findsOneWidget);
+    expect(find.text('Image • Up to 2 MB'), findsOneWidget);
     await tester.tap(find.text('Files').last);
     await tester.pump();
     expect(find.text('Choose file'), findsOneWidget);
+    expect(find.text('File • Up to 2 MB'), findsOneWidget);
+    expect(find.text('Image • Up to 2 MB'), findsNothing);
   });
 }

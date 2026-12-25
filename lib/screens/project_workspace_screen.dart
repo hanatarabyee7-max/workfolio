@@ -1,3 +1,4 @@
+import '../widgets/form_design.dart';
 import 'package:flutter/material.dart';
 import '../navigation/history_routes.dart';
 
@@ -190,6 +191,8 @@ Future<void> showOfferDraft(BuildContext context, String recipient) async {
       builder: (context, refresh) {
         final amount = parseEgpMinor(fields['Agreed price (EGP)']!.text);
         return AlertDialog(
+          backgroundColor: WorkfolioFormDesign.panel(context),
+          surfaceTintColor: Colors.transparent,
           title: AppText('Official offer draft · $recipient'),
           content: SizedBox(
             width: 500,
@@ -202,6 +205,7 @@ Future<void> showOfferDraft(BuildContext context, String recipient) async {
                   children: [
                     for (final field in fields.entries) ...[
                       TextFormField(
+                        style: WorkfolioFormDesign.value(context),
                         controller: field.value,
                         maxLines:
                             field.key == 'Description' ||
@@ -214,9 +218,11 @@ Future<void> showOfferDraft(BuildContext context, String recipient) async {
                                 decimal: true,
                               )
                             : null,
-                        decoration: InputDecoration(
-                          labelText: field.key,
-                          border: const OutlineInputBorder(),
+                        decoration: WorkfolioFormDesign.decoration(
+                          context,
+                          InputDecoration(
+                            labelText: field.key,
+                          ),
                         ),
                         onChanged: (_) => refresh(() {}),
                         validator: (value) =>
@@ -278,6 +284,7 @@ Future<void> showOfferDraft(BuildContext context, String recipient) async {
               child: const AppText('Close'),
             ),
             FilledButton(
+              style: WorkfolioFormDesign.primaryAction(),
               onPressed: () {
                 if (!form.currentState!.validate()) return;
                 if (deadline == null) {

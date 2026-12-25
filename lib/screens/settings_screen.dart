@@ -3,6 +3,9 @@ import '../navigation/history_routes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/common.dart';
+import '../widgets/notification_permission.dart';
+import '../data/feature_integrations.dart';
+import 'package:flutter/foundation.dart';
 import 'settings/settings_detail_screens.dart';
 import 'settings/privacy_popups.dart';
 
@@ -59,7 +62,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     setState(() {
       emailUpdates = p.getBool('settings_email_updates') ?? true;
-      pushNotifications = p.getBool('settings_push_notifications') ?? true;
+      pushNotifications = p.getBool('settings_push_notifications') ?? false;
       messagesOnly = p.getBool('settings_messages_only') ?? false;
 
       showAvailability = p.getBool('settings_show_availability') ?? true;
@@ -183,11 +186,29 @@ class _SettingsPageState extends State<SettingsPage> {
                               labels.push,
                               labels.pushSub,
                               pushNotifications,
-                              (v) => _saveBool(
-                                'settings_push_notifications',
-                                v,
-                                () => pushNotifications = v,
-                              ),
+                              (v) async {
+                                if (!kIsWeb) {
+                                  await _saveBool('settings_push_notifications', v, () => pushNotifications = v);
+                                  return;
+                                }
+                                try {
+                                  if (v) {
+                                    final status = await requestNotificationAccess();
+                                    if (mounted) {
+                                      setState(() => pushNotifications = status == 'enabled' || status == 'granted');
+                                      _message(labels.notifications, notificationStatusMessage(status));
+                                    }
+                                  } else {
+                                    await FeatureIntegrations.instance.setPushDeliveryEnabled?.call(false);
+                                    if (mounted) {
+                                      await _saveBool('settings_push_notifications', false, () => pushNotifications = false);
+                                      if (mounted) _message(labels.notifications, 'Notifications are turned off in Workfolio. Browser permission can be changed in browser settings.');
+                                    }
+                                  }
+                                } catch (_) {
+                                  if (mounted) _message(labels.notifications, 'Could not update notifications. Try again.');
+                                }
+                              },
                             ),
                             _divider(),
                             _switch(

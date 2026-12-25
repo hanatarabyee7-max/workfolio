@@ -1,11 +1,14 @@
+import '../widgets/form_design.dart';
 import 'package:flutter/material.dart';
 import '../navigation/history_routes.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 
 import '../data/account_store.dart';
+import '../data/feature_integrations.dart';
+import '../widgets/identity_verification.dart';
+import '../widgets/photo_picker.dart';
 import '../data/verification_document_picker.dart';
 import '../data/profile_content_store.dart';
 import '../widgets/common.dart';
@@ -125,41 +128,6 @@ class _ProfilePageState extends State<ProfilePage> {
     });
   }
 
-  Future<void> _captureVerificationPhoto({required bool selfie}) async {
-    try {
-      final photo = await ImagePicker().pickImage(
-        source: ImageSource.camera,
-        imageQuality: 80,
-        maxWidth: 1400,
-      );
-      if (photo == null) return;
-      final bytes = await photo.readAsBytes();
-      if (selfie) {
-        await AccountStore.instance.saveSelfiePhoto(bytes);
-      } else {
-        await AccountStore.instance.saveIdentityPhoto(bytes);
-      }
-      if (mounted) {
-        _showMessage(
-          'Photo preview saved for this session. Secure upload is not connected.',
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        _showMessage('Allow camera access to take the verification photo.');
-      }
-    }
-  }
-
-  Future<void> _submitVerification() async {
-    await AccountStore.instance.submitVerification();
-    if (mounted) {
-      _showMessage(
-        'Local verification request prepared. Secure review is not connected.',
-      );
-    }
-  }
-
   Future<void> _createProfilePost() async {
     if (!AccountStore.instance.canPublishSocialPosts) {
       _showMessage(AccountStore.instance.postRestrictionMessage);
@@ -170,17 +138,22 @@ class _ProfilePageState extends State<ProfilePage> {
       historyName: 'create-profile-post',
       context: context,
       builder: (dialogContext) => AlertDialog(
+        backgroundColor: WorkfolioFormDesign.panel(dialogContext),
+        surfaceTintColor: Colors.transparent,
         title: const AppText('Create a post'),
         content: SizedBox(
           width: 440,
           child: TextField(
+            style: WorkfolioFormDesign.value(context),
             controller: _createPostController,
             autofocus: true,
             maxLines: 5,
             maxLength: 500,
-            decoration: const InputDecoration(
-              hintText: 'What would you like to share?',
-              border: OutlineInputBorder(),
+            decoration: WorkfolioFormDesign.decoration(
+              context,
+              const InputDecoration(
+                hintText: 'What would you like to share?',
+              ),
             ),
           ),
         ),
@@ -190,6 +163,7 @@ class _ProfilePageState extends State<ProfilePage> {
             child: const AppText('Cancel'),
           ),
           FilledButton(
+            style: WorkfolioFormDesign.primaryAction(),
             onPressed: () {
               final value = _createPostController.text.trim();
               if (value.isNotEmpty) Navigator.pop(dialogContext, value);
@@ -207,7 +181,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _showMessage(
         published
             ? 'Your post was published!'
-            : AccountStore.instance.postRestrictionMessage,
+            : AccountStore.instance.canPublishSocialPosts ? 'Could not publish. Please retry.' : AccountStore.instance.postRestrictionMessage,
       );
     }
   }
@@ -219,6 +193,7 @@ class _ProfilePageState extends State<ProfilePage> {
     Uint8List? fileBytes;
     String? fileName;
     bool photos = true;
+    bool pickingAttachment = false;
     String? attachmentError;
     final item = await showHistoryDialog<Map<String, Object?>>(
       historyName: 'portfolio-upload',
@@ -226,10 +201,10 @@ class _ProfilePageState extends State<ProfilePage> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, refreshDialog) {
           final dark = Theme.of(context).brightness == Brightness.dark;
-          final fieldFill = dark
-              ? const Color(0xff243b57)
-              : const Color(0xffedf5fb);
+          final fieldFill = WorkfolioFormDesign.field(context);
           return AlertDialog(
+            backgroundColor: WorkfolioFormDesign.panel(context),
+            surfaceTintColor: Colors.transparent,
             title: const AppText(
               'Upload portfolio work',
               style: TextStyle(
@@ -244,31 +219,26 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    TextField(
-                      controller: _portfolioTitleController,
-                      decoration: InputDecoration(
-                        labelText: 'Project title',
-                        filled: true,
-                        fillColor: fieldFill,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(13),
-                        ),
+                    WorkfolioFieldLabel(
+                      label: 'Project title',
+                      child: TextField(
+                        style: WorkfolioFormDesign.value(context),
+                        controller: _portfolioTitleController,
+                        textInputAction: TextInputAction.next,
+                        decoration: WorkfolioFormDesign.decoration(context),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _portfolioDescriptionController,
-                      maxLines: 3,
-                      decoration: InputDecoration(
-                        labelText: 'Description',
-                        filled: true,
-                        fillColor: fieldFill,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(13),
-                        ),
+                    const SizedBox(height: 16),
+                    WorkfolioFieldLabel(
+                      label: 'Description',
+                      child: TextField(
+                        style: WorkfolioFormDesign.value(context),
+                        controller: _portfolioDescriptionController,
+                        maxLines: 3,
+                        decoration: WorkfolioFormDesign.decoration(context),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     SegmentedButton<bool>(
                       segments: const [
                         ButtonSegment(
@@ -283,7 +253,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       ],
                       selected: {photos},
-                      onSelectionChanged: (value) => refreshDialog(() {
+                      onSelectionChanged: pickingAttachment ? null : (value) => refreshDialog(() {
                         photos = value.first;
                         imageBytes = null;
                         fileBytes = null;
@@ -314,24 +284,31 @@ class _ProfilePageState extends State<ProfilePage> {
                           '${((fileBytes?.length ?? 0) / 1024).toStringAsFixed(0)} KB',
                         ),
                       ),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
+                    const SizedBox(height: 8),
+                    Material(
+                      color: fieldFill.withValues(alpha: .65),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: (dark ? sky : navy).withValues(alpha: .30),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        hoverColor: Colors.transparent,
+                        highlightColor: Colors.transparent,
+                        splashColor: Colors.transparent,
+                        onTap: pickingAttachment ? null : () async {
+                          refreshDialog(() => pickingAttachment = true);
                           try {
                             if (photos) {
-                              final image = await ImagePicker().pickImage(
-                                source: ImageSource.gallery,
-                                imageQuality: 80,
-                                maxWidth: 1400,
-                              );
-                              if (image == null) return;
-                              final data = await image.readAsBytes();
+                              final data = await pickWorkfolioPhoto(dialogContext, quality: 80);
+                              if (data == null) return;
                               if (!dialogContext.mounted) return;
                               refreshDialog(() {
-                                if (data.length > 2 * 1024 * 1024) {
+                                if (data.isEmpty || data.length > 2 * 1024 * 1024) {
                                   attachmentError =
-                                      'Photo exceeds the 2 MB local storage limit.';
+                                      'Choose a valid image up to 2 MB.';
                                   return;
                                 }
                                 imageBytes = data;
@@ -367,29 +344,75 @@ class _ProfilePageState extends State<ProfilePage> {
                                     'Could not open the media picker. Try again.',
                               );
                             }
+                          } finally {
+                            if (dialogContext.mounted) {
+                              refreshDialog(() => pickingAttachment = false);
+                            }
                           }
                         },
-                        icon: Icon(
-                          photos ? Icons.image_outlined : Icons.upload_file,
-                        ),
-                        label: AppText(
-                          photos
-                              ? (imageBytes == null
-                                    ? 'Choose photo'
-                                    : 'Change photo')
-                              : (fileName == null
-                                    ? 'Choose file'
-                                    : 'Change file'),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: sky.withValues(alpha: .20),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(
+                                  photos ? Icons.image_outlined : Icons.upload_file_outlined,
+                                  color: dark ? sky : navy,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    AppText(
+                                      photos
+                                          ? (imageBytes == null ? 'Choose photo' : 'Change photo')
+                                          : (fileName == null ? 'Choose file' : 'Change file'),
+                                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    AppText(
+                                      photos ? 'Image • Up to 2 MB' : 'File • Up to 2 MB',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                (photos ? imageBytes != null : fileName != null)
+                                    ? Icons.edit_outlined : Icons.add_rounded,
+                                color: dark ? sky : navy,
+                                size: 20,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                    const AppText(
-                      'Photos or files • Up to 2 MB per attachment for local storage.',
-                    ),
                     if (attachmentError != null)
-                      Text(
-                        attachmentError!,
-                        style: const TextStyle(color: Colors.red),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: AppText(
+                            attachmentError!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -401,7 +424,8 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: const AppText('Cancel'),
               ),
               FilledButton(
-                onPressed: () {
+                style: WorkfolioFormDesign.primaryAction(),
+                onPressed: pickingAttachment ? null : () {
                   if (_portfolioTitleController.text.trim().isEmpty ||
                       (photos ? imageBytes == null : fileBytes == null)) {
                     refreshDialog(
@@ -453,9 +477,46 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  Future<void> _downloadPortfolioFile(ProfileContentEntry entry) async {
-    if (entry.fileBytes == null || entry.fileName == null) return;
+  final Set<String> _updatingMedia = {};
+  Future<void> _replacePortfolioFile(ProfileContentEntry entry) async {
+    if (!_updatingMedia.add(entry.id)) return;
     try {
+      Uint8List? photo;
+      Uint8List? data;
+      String? name;
+      if (entry.fileName == null) {
+        photo = await pickWorkfolioPhoto(context);
+        if (photo == null) return;
+      } else {
+        final result = await FilePicker.platform.pickFiles(withData: true,
+          type: FileType.any);
+        if (result == null) return;
+        data = result.files.single.bytes;
+        name = result.files.single.name;
+      }
+      if (!mounted) return;
+      await ProfileContentStore.instance.replacePortfolio(entry.id, imageBytes:photo, fileName:name, fileBytes:data);
+      if (mounted) _showMessage('Attachment replaced.');
+    } catch (_) {
+      if (mounted) _showMessage('Replacement failed. Your previous attachment is unchanged. Choose a supported file under 2 MB.');
+    } finally { _updatingMedia.remove(entry.id); }
+  }
+
+  Future<void> _removePortfolioFile(ProfileContentEntry entry) async {
+    final confirmed = await showHistoryDialog<bool>(historyName: 'remove-portfolio-attachment', context:context,builder:(ctx)=>AlertDialog(
+      title:const AppText('Remove attachment?'),content:AppText(entry.fileName ?? entry.title),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const AppText('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const AppText('Remove'))],
+    ));
+    if (confirmed != true || !mounted) return;
+    try { await ProfileContentStore.instance.removePortfolio(entry.id); }
+    catch (_) { if (mounted) _showMessage('Could not remove attachment.'); }
+  }
+
+  Future<void> _downloadPortfolioFile(ProfileContentEntry entry) async {
+    if (entry.fileName == null) return;
+    try {
+      if (entry.fileBytes == null) return;
       await FilePicker.platform.saveFile(
         fileName: entry.fileName,
         bytes: entry.fileBytes,
@@ -491,12 +552,21 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
             PopupMenuButton<String>(
-              onSelected: (value) {
-                if (value == 'pin') {
-                  ProfileContentStore.instance.togglePin(entry.id);
+              onSelected: (value) async {
+                if (value == 'replace') {
+                  await _replacePortfolioFile(entry);
+                } else if (value == 'remove') {
+                  await _removePortfolioFile(entry);
+                } else if (value == 'pin') {
+                  try { await ProfileContentStore.instance.togglePin(entry.id); }
+                  catch (_) { if (mounted) _showMessage('Could not update attachment.'); }
                 }
               },
               itemBuilder: (_) => [
+                if (entry.kind == 'portfolio') ...[
+                  PopupMenuItem(value: 'replace', child: AppText(entry.fileName == null ? 'Replace photo' : 'Replace file')),
+                  const PopupMenuItem(value: 'remove', child: AppText('Remove attachment')),
+                ],
                 PopupMenuItem(
                   value: 'pin',
                   child: AppText(entry.pinned ? 'Unpin' : 'Pin to profile'),
@@ -580,13 +650,18 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             PopupMenuButton<String>(
               padding: EdgeInsets.zero,
-              onSelected: (_) =>
-                  ProfileContentStore.instance.togglePin(entry.id),
+              onSelected: (value) async {
+                if (value == 'replace') { await _replacePortfolioFile(entry); }
+                else if (value == 'remove') { await _removePortfolioFile(entry); }
+                else {
+                  try { await ProfileContentStore.instance.togglePin(entry.id); }
+                  catch (_) { if (mounted) _showMessage('Could not update attachment.'); }
+                }
+              },
               itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'pin',
-                  child: AppText(entry.pinned ? 'Unpin' : 'Pin to profile'),
-                ),
+                PopupMenuItem(value: 'replace', child: AppText(entry.fileName == null ? 'Replace photo' : 'Replace file')),
+                const PopupMenuItem(value: 'remove', child: AppText('Remove attachment')),
+                PopupMenuItem(value: 'pin', child: AppText(entry.pinned ? 'Unpin' : 'Pin to profile')),
               ],
             ),
           ],
@@ -801,14 +876,21 @@ Shared from Workfolio.
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  height: 140,
-                  decoration: const BoxDecoration(
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(18),
-                    ),
-                    gradient: LinearGradient(colors: [navy, sky]),
-                  ),
+                AnimatedBuilder(
+                  animation: AccountStore.instance,
+                  builder: (context, _) {
+                    final account = AccountStore.instance;
+                    return Container(
+                      height: 140, width: double.infinity,
+                      decoration: BoxDecoration(
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+                        gradient: const LinearGradient(colors: [navy, sky]),
+                        image: account.coverPhotoBytes != null
+                          ? DecorationImage(image: MemoryImage(account.coverPhotoBytes!), fit: BoxFit.cover)
+                          : null,
+                      ),
+                    );
+                  },
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
@@ -823,12 +905,9 @@ Shared from Workfolio.
                             initials: initials,
                             size: 78,
                             color: const Color(0xffdcebf5),
-                            image:
-                                AccountStore.instance.profilePhotoBytes == null
-                                ? null
-                                : MemoryImage(
-                                    AccountStore.instance.profilePhotoBytes!,
-                                  ),
+                            image: AccountStore.instance.profilePhotoBytes != null
+                                ? MemoryImage(AccountStore.instance.profilePhotoBytes!)
+                                : null,
                           ),
                         ),
                       ),
@@ -976,54 +1055,23 @@ Shared from Workfolio.
                     AppText('Account type: ${account.accountType}'),
                     if (account.accountType != 'Company') ...[
                       const SizedBox(height: 9),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: account.isVerified
-                                ? null
-                                : () =>
-                                      _captureVerificationPhoto(selfie: false),
-                            icon: Icon(
-                              account.identityPhotoBytes == null
-                                  ? Icons.badge_outlined
-                                  : Icons.check_circle_outline,
-                            ),
-                            label: AppText(
-                              account.identityPhotoBytes == null
-                                  ? 'Take ID photo'
-                                  : 'Retake ID photo',
-                            ),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: account.isVerified
-                                ? null
-                                : () => _captureVerificationPhoto(selfie: true),
-                            icon: Icon(
-                              account.selfiePhotoBytes == null
-                                  ? Icons.face_outlined
-                                  : Icons.check_circle_outline,
-                            ),
-                            label: AppText(
-                              account.selfiePhotoBytes == null
-                                  ? 'Take selfie'
-                                  : 'Retake selfie',
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (account.identityPhotoBytes != null &&
-                          account.selfiePhotoBytes != null)
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: account.verificationSubmitted
-                              ? const AppText('Submitted for review · Pending')
-                              : FilledButton.icon(
-                                  onPressed: _submitVerification,
-                                  icon: const Icon(Icons.send_outlined),
-                                  label: const AppText('Submit for review'),
-                                ),
+                      if (account.verificationReviewNote != null) AppText(account.verificationReviewNote!),
+                      if (account.verificationSubmitted)
+                        const AppText('Submitted for review · Pending')
+                      else if (!account.isVerified)
+                        FilledButton.icon(
+                          onPressed: () => openIdentityVerification(context),
+                          icon: const Icon(Icons.camera_alt_outlined),
+                          label: AppText(account.verificationRejected ? 'Resubmit verification' : 'Start identity verification'),
+                        ),
+                      if (FeatureIntegrations.instance.verificationConnected)
+                        TextButton.icon(
+                          onPressed: () async {
+                            try { await account.refreshIdentityReview(); }
+                            catch (_) { if (mounted) _showMessage('Could not refresh verification status.'); }
+                          },
+                          icon: const Icon(Icons.refresh),
+                          label: const AppText('Refresh status'),
                         ),
                     ],
                     if (account.accountType == 'Freelancer' &&
@@ -1391,16 +1439,253 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   late final _bio = TextEditingController(text: widget.bio);
 
   Future<void> _pickProfilePhoto() async {
-    final image = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 900,
-      imageQuality: 82,
-    );
-    if (image == null) return;
-    final bytes = await image.readAsBytes();
-    await AccountStore.instance.setProfilePhoto(bytes);
-    if (mounted) setState(() {});
+    try {
+      final bytes = await pickWorkfolioPhoto(context, maxWidth: 900);
+      if (bytes == null || !mounted) return;
+      if (bytes.isEmpty || bytes.length > 2 * 1024 * 1024) throw StateError('Image must be under 2 MB');
+      await AccountStore.instance.setProfilePhoto(bytes);
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: AppText('Could not replace photo. Previous image is unchanged.')));
+    }
   }
+
+  Future<void> _pickCoverPhoto() async {
+    try {
+      final bytes = await pickWorkfolioPhoto(context, maxWidth: 1600);
+      if (bytes == null || !mounted) return;
+      await AccountStore.instance.setCoverPhoto(bytes);
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: AppText('Could not replace cover photo.')));
+    }
+  }
+
+  Future<void> _removePhoto({required bool cover}) async {
+    try {
+      if (cover) {
+        await AccountStore.instance.setCoverPhoto(null);
+      } else {
+        await AccountStore.instance.setProfilePhoto(null);
+      }
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: AppText(cover ? 'Could not remove cover.' : 'Could not remove photo.'),
+        ));
+      }
+    }
+  }
+
+  // Rebuild only the preview labels (and the initials) as the user types.
+  // The form, cover image and other screens do not rebuild on each keystroke.
+  late final Listenable _previewDetails = Listenable.merge([
+    _name, _role, _location,
+  ]);
+
+  Widget _photoHeader(BuildContext context, {required bool compact}) {
+    final account = AccountStore.instance;
+    final cover = account.coverPhotoBytes;
+    final photo = account.profilePhotoBytes;
+    final dark = WorkfolioFormDesign.dark(context);
+    final accent = WorkfolioFormDesign.accent(context);
+    final cardColor = dark ? const Color(0xff20344a) : const Color(0xfff3f7fb);
+    final avatarSize = compact ? 60.0 : 76.0;
+    final coverHeight = compact ? 104.0 : 142.0;
+    final actionStyle = TextButton.styleFrom(
+      backgroundColor: WorkfolioFormDesign.field(context),
+      foregroundColor: accent,
+      minimumSize: const Size(0, 42),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+    );
+
+    return Container(
+      key: const ValueKey('edit-profile-preview'),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(17),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: coverHeight + avatarSize / 2,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  bottom: avatarSize / 2,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [navy, Color(0xff255b98), sky],
+                      ),
+                      image: cover == null ? null : DecorationImage(
+                        image: ResizeImage(MemoryImage(cover), width: 1000),
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                ),
+                PositionedDirectional(
+                  start: 16,
+                  bottom: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: cardColor,
+                      shape: BoxShape.circle,
+                    ),
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _name,
+                      builder: (context, value, _) {
+                        final trimmed = value.text.trim();
+                        return Avatar(
+                          initials: trimmed.isEmpty ? 'U' : trimmed[0].toUpperCase(),
+                          size: avatarSize,
+                          image: photo == null ? null : ResizeImage(
+                            MemoryImage(photo), width: 220,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ListenableBuilder(
+                  listenable: _previewDetails,
+                  builder: (context, _) {
+                    final name = _name.text.trim();
+                    final details = [
+                      _role.text.trim(),
+                      _location.text.trim(),
+                    ].where((value) => value.isNotEmpty).join(' · ');
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name.isEmpty ? appString(context, 'Full name') : name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: accent,
+                            fontSize: compact ? 18 : 22,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (details.isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          Text(
+                            details,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      style: actionStyle,
+                      onPressed: _pickProfilePhoto,
+                      icon: const Icon(Icons.camera_alt_outlined, size: 17),
+                      label: AppText(photo == null ? 'Add photo' : 'Change photo'),
+                    ),
+                    if (photo != null)
+                      IconButton(
+                        tooltip: appString(context, 'Remove profile photo'),
+                        onPressed: () => _removePhoto(cover: false),
+                        icon: Icon(Icons.delete_outline, color: accent, size: 19),
+                      ),
+                    TextButton.icon(
+                      style: actionStyle,
+                      onPressed: _pickCoverPhoto,
+                      icon: const Icon(Icons.image_outlined, size: 17),
+                      label: AppText(cover == null ? 'Add cover' : 'Change cover'),
+                    ),
+                    if (cover != null)
+                      IconButton(
+                        tooltip: appString(context, 'Remove cover'),
+                        onPressed: () => _removePhoto(cover: true),
+                        icon: Icon(Icons.delete_outline, color: accent, size: 19),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _personalInformation(BuildContext context) => Column(
+    key: const ValueKey('edit-profile-fields'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      AppText(
+        'Personal information',
+        style: TextStyle(
+          color: WorkfolioFormDesign.accent(context),
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      const SizedBox(height: 18),
+      _field(_name, 'Full name'),
+      const SizedBox(height: 16),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          // Keep the individual fields readable with large accessibility text.
+          final sideBySide = constraints.maxWidth >=
+              380 * MediaQuery.textScalerOf(context).scale(1);
+          if (sideBySide) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _field(_role, 'Job title')),
+                const SizedBox(width: 14),
+                Expanded(child: _field(_location, 'Location')),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _field(_role, 'Job title'),
+              const SizedBox(height: 16),
+              _field(_location, 'Location'),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: 16),
+      _field(_bio, 'About you', maxLines: 4, required: false,
+        hint: 'Tell us about yourself'),
+    ],
+  );
 
   @override
   void dispose() {
@@ -1411,94 +1696,137 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     super.dispose();
   }
 
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.pop(context, {
+      'name': _name.text.trim(),
+      'role': _role.text.trim(),
+      'location': _location.text.trim(),
+      'bio': _bio.text.trim(),
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: AppText(
-      'Edit profile',
-      style: TextStyle(
-        fontFamily: displayFont,
-        fontWeight: FontWeight.bold,
-        color: Theme.of(context).brightness == Brightness.dark ? canvas : navy,
-      ),
-    ),
-    content: SizedBox(
-      width: 420,
-      child: Form(
-        key: _formKey,
+  Widget build(BuildContext context) {
+    final accent = WorkfolioFormDesign.accent(context);
+    final separator = WorkfolioFormDesign.line(context).withValues(alpha: .7);
+    final compact = MediaQuery.sizeOf(context).width < 720;
+    return Dialog(
+      insetPadding: EdgeInsets.symmetric(horizontal: compact ? 12 : 24, vertical: 16),
+      insetAnimationDuration: Duration.zero,
+      backgroundColor: WorkfolioFormDesign.panel(context),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: 880,
         child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Avatar(
-                    initials: _name.text.isEmpty
-                        ? 'U'
-                        : _name.text.trim()[0].toUpperCase(),
-                    size: 52,
-                    image: AccountStore.instance.profilePhotoBytes == null
-                        ? null
-                        : MemoryImage(AccountStore.instance.profilePhotoBytes!),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _pickProfilePhoto,
-                      icon: const Icon(Icons.add_a_photo_outlined),
-                      label: const AppText('Upload profile photo'),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.all(compact ? 18 : 26),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final split = constraints.maxWidth >=
+                  640 * MediaQuery.textScalerOf(context).scale(1);
+              return Form(
+                key: _formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AppText(
+                            'Edit profile',
+                            style: TextStyle(
+                              color: accent,
+                              fontSize: compact ? 23 : 28,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: appString(context, 'Close'),
+                          onPressed: () => Navigator.pop(context),
+                          icon: Icon(Icons.close, color: accent),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 15),
-              _field(_name, 'Full name'),
-              _field(_role, 'Job title'),
-              _field(_location, 'Location'),
-              _field(_bio, 'About you', maxLines: 4, required: false),
-            ],
+                    Divider(height: 26, color: separator),
+                    if (split)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: constraints.maxWidth * .34,
+                            child: _photoHeader(context, compact: false),
+                          ),
+                          const SizedBox(width: 22),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsetsDirectional.only(start: 22),
+                              decoration: BoxDecoration(
+                                border: BorderDirectional(
+                                  start: BorderSide(color: separator),
+                                ),
+                              ),
+                              child: _personalInformation(context),
+                            ),
+                          ),
+                        ],
+                      )
+                    else ...[
+                      _photoHeader(context, compact: true),
+                      const SizedBox(height: 24),
+                      _personalInformation(context),
+                    ],
+                    Divider(height: 32, color: separator),
+                    OverflowBar(
+                      alignment: MainAxisAlignment.end,
+                      spacing: 10,
+                      overflowSpacing: 10,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const AppText('Cancel'),
+                        ),
+                        FilledButton(
+                          style: WorkfolioFormDesign.primaryAction(),
+                          onPressed: _save,
+                          child: const AppText('Save changes'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const AppText('Cancel'),
-      ),
-      ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: navy,
-          foregroundColor: Theme.of(context).brightness == Brightness.dark
-              ? canvas
-              : Colors.white,
-        ),
-        onPressed: () {
-          if (!_formKey.currentState!.validate()) return;
-          Navigator.pop(context, {
-            'name': _name.text.trim(),
-            'role': _role.text.trim(),
-            'location': _location.text.trim(),
-            'bio': _bio.text.trim(),
-          });
-        },
-        child: const AppText('Save changes'),
-      ),
-    ],
-  );
+    );
+  }
 
   Widget _field(
     TextEditingController controller,
     String label, {
     int maxLines = 1,
     bool required = true,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
+    String? hint,
+  }) => WorkfolioFieldLabel(
+    label: label,
     child: TextFormField(
+      style: WorkfolioFormDesign.value(context),
+      key: ValueKey('edit-profile-$label'),
       controller: controller,
       maxLines: maxLines,
-      decoration: InputDecoration(
-        labelText: appString(context, label),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      textInputAction: maxLines > 1 ? TextInputAction.newline : TextInputAction.next,
+      textAlignVertical: TextAlignVertical.top,
+      decoration: WorkfolioFormDesign.decoration(
+        context,
+        InputDecoration(
+          hintText: hint == null ? null : appString(context, hint),
+        ),
       ),
       validator: (value) {
         if (required && (value == null || value.trim().isEmpty)) {

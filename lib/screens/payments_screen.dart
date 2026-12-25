@@ -456,6 +456,8 @@ class PaymentCenterScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const AppText('Payments')),
     body: Stack(
+      // Keep the backdrop viewport-sized, even when the content is short.
+      fit: StackFit.expand,
       children: [
         Positioned.fill(
           child: AmbientBackground(

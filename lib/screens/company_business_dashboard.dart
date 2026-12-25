@@ -1,3 +1,4 @@
+import '../widgets/form_design.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../navigation/history_routes.dart';
@@ -354,6 +355,8 @@ class _TeamRequestDialogState extends State<_TeamRequestDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    backgroundColor: WorkfolioFormDesign.panel(context),
+    surfaceTintColor: Colors.transparent,
     title: const AppText('Project team request'),
     content: SizedBox(
       width: 500,
@@ -365,21 +368,27 @@ class _TeamRequestDialogState extends State<_TeamRequestDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextFormField(
+                style: WorkfolioFormDesign.value(context),
                 controller: title,
-                decoration: const InputDecoration(
-                  labelText: 'Project title',
-                  border: OutlineInputBorder(),
+                decoration: WorkfolioFormDesign.decoration(
+                  context,
+                  const InputDecoration(
+                    labelText: 'Project title',
+                  ),
                 ),
                 validator: (value) =>
                     (value ?? '').trim().isEmpty ? 'Required' : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
+                style: WorkfolioFormDesign.value(context),
                 controller: description,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Project brief and required deliverables',
-                  border: OutlineInputBorder(),
+                decoration: WorkfolioFormDesign.decoration(
+                  context,
+                  const InputDecoration(
+                    labelText: 'Project brief and required deliverables',
+                  ),
                 ),
                 validator: (value) =>
                     (value ?? '').trim().isEmpty ? 'Required' : null,
@@ -442,6 +451,7 @@ class _TeamRequestDialogState extends State<_TeamRequestDialog> {
         child: const AppText('Cancel'),
       ),
       FilledButton(
+        style: WorkfolioFormDesign.primaryAction(),
         onPressed: roles.isEmpty
             ? null
             : () {
@@ -486,6 +496,8 @@ class _TeamContractDialogState extends State<_TeamContractDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    backgroundColor: WorkfolioFormDesign.panel(context),
+    surfaceTintColor: Colors.transparent,
     title: const AppText('Full team contract'),
     content: SizedBox(
       width: 530,
@@ -511,24 +523,30 @@ class _TeamContractDialogState extends State<_TeamContractDialog> {
                   subtitle: Text(item.value.$1),
                 ),
               TextFormField(
+                style: WorkfolioFormDesign.value(context),
                 controller: scope,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Scope and deliverables',
-                  border: OutlineInputBorder(),
+                decoration: WorkfolioFormDesign.decoration(
+                  context,
+                  const InputDecoration(
+                    labelText: 'Scope and deliverables',
+                  ),
                 ),
                 validator: (value) =>
                     (value ?? '').trim().isEmpty ? 'Required' : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
+                style: WorkfolioFormDesign.value(context),
                 controller: budget,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'Total team contract budget (EGP)',
-                  border: OutlineInputBorder(),
+                decoration: WorkfolioFormDesign.decoration(
+                  context,
+                  const InputDecoration(
+                    labelText: 'Total team contract budget (EGP)',
+                  ),
                 ),
                 validator: (value) => parseEgpMinor(value ?? '') == null
                     ? 'Enter a valid positive amount'
@@ -536,11 +554,14 @@ class _TeamContractDialogState extends State<_TeamContractDialog> {
               ),
               const SizedBox(height: 12),
               TextFormField(
+                style: WorkfolioFormDesign.value(context),
                 controller: terms,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Contract terms and responsibilities',
-                  border: OutlineInputBorder(),
+                decoration: WorkfolioFormDesign.decoration(
+                  context,
+                  const InputDecoration(
+                    labelText: 'Contract terms and responsibilities',
+                  ),
                 ),
                 validator: (value) =>
                     (value ?? '').trim().isEmpty ? 'Required' : null,
@@ -583,6 +604,7 @@ class _TeamContractDialogState extends State<_TeamContractDialog> {
         child: const AppText('Cancel'),
       ),
       FilledButton(
+        style: WorkfolioFormDesign.primaryAction(),
         onPressed: deadline == null
             ? null
             : () {

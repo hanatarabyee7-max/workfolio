@@ -135,6 +135,7 @@ class ProfileContentStore extends ChangeNotifier {
     required String text,
     required bool reposted,
   }) async {
+    if (reposted && !AccountStore.instance.canPublishSocialPosts) return;
     final next = entries
         .where(
           (entry) => !(entry.kind == 'repost' && entry.sourceId == sourceId),
@@ -175,6 +176,50 @@ class ProfileContentStore extends ChangeNotifier {
     );
   }
 
+  /// Replaces just the existing attachment, retaining identity and metadata.
+  /// The old entry is kept if validation or persistence fails.
+  Future<void> replacePortfolio(
+    String id, {
+    Uint8List? imageBytes,
+    String? fileName,
+    Uint8List? fileBytes,
+  }) async {
+    final current = entries.firstWhere(
+      (entry) => entry.id == id && entry.kind == 'portfolio',
+    );
+    final bytes = imageBytes ?? fileBytes;
+    if (bytes == null || bytes.isEmpty || bytes.length > 2 * 1024 * 1024 ||
+        (imageBytes != null && fileBytes != null)) {
+      throw StateError('Choose a non-empty attachment under 2 MB');
+    }
+    if (current.fileName != null && (fileBytes == null || fileName == null || fileName.trim().isEmpty)) {
+      throw StateError('Choose a replacement file');
+    }
+    if (current.fileName == null && imageBytes == null) {
+      throw StateError('Choose a replacement photo');
+    }
+    final replacement = ProfileContentEntry(
+      id: current.id,
+      kind: current.kind,
+      text: current.text,
+      title: current.title,
+      author: current.author,
+      sourceId: current.sourceId,
+      pinned: current.pinned,
+      imageBytes: imageBytes,
+      fileName: fileName,
+      fileBytes: fileBytes,
+    );
+    await _replace([
+      for (final entry in entries)
+        if (entry.id == id) replacement else entry,
+    ]);
+  }
+
+  Future<void> removePortfolio(String id) => _replace(
+    entries.where((entry) => entry.kind != 'portfolio' || entry.id != id).toList(),
+  );
+
   Future<void> togglePin(String id) async {
     await _replace([
       for (final entry in entries)
@@ -186,11 +231,18 @@ class ProfileContentStore extends ChangeNotifier {
 
   Future<void> _replace(List<ProfileContentEntry> next) async {
     final prefs = await SharedPreferences.getInstance();
-    final saved = await prefs.setStringList(
-      _storageKey,
-      next.map((entry) => jsonEncode(entry.toJson())).toList(),
-    );
-    if (!saved) throw StateError('Could not save profile content');
+    try {
+      final saved = await prefs.setStringList(
+        _storageKey,
+        next.map((entry) => jsonEncode(entry.toJson())).toList(),
+      );
+      if (!saved) throw StateError('Could not save profile content');
+    } catch (_) {
+      // Restore the actual persistence cache if browser storage rejected the
+      // write (for instance because the local quota is full).
+      try { await prefs.reload(); } catch (_) {}
+      rethrow;
+    }
     entries = List.unmodifiable(next);
     notifyListeners();
   }

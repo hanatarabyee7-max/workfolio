@@ -1,3 +1,4 @@
+import '../widgets/form_design.dart';
 import 'package:flutter/material.dart';
 import '../data/app_data.dart';
 import '../data/preview_social_store.dart';
@@ -75,12 +76,15 @@ class _SearchPageState extends State<SearchPage>
           ),
           const SizedBox(height: 16),
           TextField(
+            style: WorkfolioFormDesign.value(context),
             controller: _search,
             onChanged: refreshSearch,
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              labelText: 'Professionals, skills, companies, opportunities',
-              border: OutlineInputBorder(),
+            decoration: WorkfolioFormDesign.decoration(
+              context,
+              const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                labelText: 'Professionals, skills, companies, opportunities',
+              ),
             ),
           ),
           const SizedBox(height: 16),

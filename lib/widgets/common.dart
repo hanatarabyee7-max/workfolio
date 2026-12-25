@@ -59,8 +59,17 @@ class FormViewport extends StatelessWidget {
   }
 }
 
-Route<bool> formRoute(BuildContext context, WidgetBuilder builder) {
-  if (!isPhone(context)) return MaterialPageRoute<bool>(builder: builder);
+Route<bool> formRoute(
+  BuildContext context,
+  WidgetBuilder builder, {
+  bool allowSnapshotting = true,
+}) {
+  if (!isPhone(context)) {
+    return MaterialPageRoute<bool>(
+      builder: builder,
+      allowSnapshotting: allowSnapshotting,
+    );
+  }
   return PageRouteBuilder<bool>(
     transitionDuration: Duration.zero,
     reverseTransitionDuration: Duration.zero,

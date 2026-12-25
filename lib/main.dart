@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'navigation/history_routes.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:image_picker/image_picker.dart';
+import 'data/browser_bridge.dart';
+import 'data/feature_integrations.dart';
+import 'widgets/identity_verification.dart';
 
 import 'data/activity_store.dart';
 import 'data/post_comment_store.dart';
@@ -128,6 +132,14 @@ class _WorkfolioAppState extends State<WorkfolioApp> {
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
+        appBarTheme: const AppBarThemeData(
+          backgroundColor: Color(0xfff5f9fd),
+          foregroundColor: ink,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+        ),
         dialogTheme: DialogThemeData(
           alignment: Alignment.center,
           backgroundColor: const Color(0xeaf7fbff),
@@ -168,6 +180,14 @@ class _WorkfolioAppState extends State<WorkfolioApp> {
       darkTheme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
+        appBarTheme: const AppBarThemeData(
+          backgroundColor: Color(0xff182536),
+          foregroundColor: canvas,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+        ),
         dialogTheme: DialogThemeData(
           alignment: Alignment.center,
           backgroundColor: const Color(0xe61b2a3e),
@@ -267,6 +287,8 @@ class WorkfolioHome extends StatefulWidget {
 
 class WorkfolioHomeState extends State<WorkfolioHome> {
   bool authenticated = false;
+  bool _promptNotifications = false;
+  int _entryAttempt = 0;
   Section current = Section.feed;
   String? selectedTalent;
   bool _searchProjects = false;
@@ -333,9 +355,20 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
     WorkfolioLocation(section: Section.settings, popup: popup),
   );
 
+  Future<void> _logout() async {
+    // Preserve the existing local preview authentication. A real logout
+    // belongs to the team's authenticated session integration.
+    try { await FeatureIntegrations.instance.setPushDeliveryEnabled?.call(false); }
+    finally { _signedOut(); }
+  }
+
   void _signedOut() {
     if (!mounted) return;
+    _entryAttempt++;
+    resetCameraPermission();
+    AccountStore.instance.clearVerificationPhotos();
     setState(() {
+      _promptNotifications = false;
       authenticated = false;
       _applyLocation(const WorkfolioLocation(login: true));
     });
@@ -344,233 +377,87 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
   }
 
   Future<void> _onAuthenticated() async {
-    await PreviewSocialStore.instance.initialize(AccountStore.instance.accountEmail);
-    if (!mounted) return;
+    await _enterAccount();
+  }
+
+  Future<bool> _onRegistrationComplete(BuildContext registrationContext) {
+    final route = ModalRoute.of(registrationContext);
+    if (route == null || !route.isCurrent) return Future.value(false);
+    return _enterAccount(
+      registrationRoute: route,
+      // Browser Back may cancel the registration while initialization awaits.
+      canCommit: () => registrationContext.mounted && route.isCurrent,
+    );
+  }
+
+  Future<bool> _enterAccount({
+    ModalRoute<dynamic>? registrationRoute,
+    bool Function()? canCommit,
+  }) async {
+    final attempt = ++_entryAttempt;
+    final account = AccountStore.instance;
+    final owner = account.accountEmail;
+    bool currentAttempt() => mounted &&
+        attempt == _entryAttempt && account.accountEmail == owner;
+    bool mayEnter() => currentAttempt() && (canCommit?.call() ?? true);
+    if (!mayEnter()) return false;
+
+    await PreviewSocialStore.instance.initialize(owner);
+    if (!mayEnter()) return false;
+    if (FeatureIntegrations.instance.verificationConnected) {
+      try {
+        await account.refreshIdentityReview();
+      } catch (_) {
+        // Fail closed if the server review status cannot be refreshed.
+        if (currentAttempt()) account.isVerified = false;
+      }
+    }
+    if (!mayEnter()) return false;
+
+    // Commit the authenticated shell before resetting its signup routes.
+    // Both changes happen before the next painted frame, so the route beneath
+    // Complete Profile is the authenticated site, not the old login screen.
     setState(() {
       authenticated = true;
-      if (AccountStore.instance.accountType == 'Company') {
-        current = Section.business;
-      }
+      if (account.accountType == 'Company') current = Section.business;
     });
     final changed = widget.onAuthenticationChanged;
     if (changed != null) Router.neglect(context, () => changed(true));
-    if (AccountStore.instance.accountType == 'Company') return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !AccountStore.instance.isVerified) {
-        _showVerificationPending();
+
+    void afterEntry() {
+      if (!currentAttempt() || !authenticated) return;
+      if (account.accountType == 'Company') {
+        if (account.canEnterAccount) setState(() => _promptNotifications = true);
+        return;
       }
-    });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!currentAttempt() || !authenticated) return;
+        if (!account.isVerified && !account.verificationSubmitted) {
+          _showVerificationPending();
+        } else {
+          setState(() => _promptNotifications = true);
+        }
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+
+    // Don't open verification over a closing signup route. Await only the
+    // existing transition, without delaying the authenticated shell or
+    // blocking the normal Navigator fallback from closing the form.
+    if (registrationRoute != null) {
+      unawaited(registrationRoute.completed.then<void>((_) => afterEntry()));
+    } else {
+      afterEntry();
+    }
+    return true;
   }
 
   Future<void> _showVerificationPending() async {
-    final account = AccountStore.instance;
-    final goToProfile = await showHistoryDialog<bool>(
-      historyName: 'identity-verification',
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, refreshDialog) {
-          final foreground = Theme.of(context).colorScheme.onSurface;
-          final isPerson =
-              account.accountType == 'Hirer' ||
-              account.accountType == 'Freelancer';
-          Future<void> capture({required bool selfie}) async {
-            try {
-              final photo = await ImagePicker().pickImage(
-                source: ImageSource.camera,
-                imageQuality: 80,
-                maxWidth: 1400,
-              );
-              if (photo == null) return;
-              final bytes = await photo.readAsBytes();
-              if (selfie) {
-                await account.saveSelfiePhoto(bytes);
-              } else {
-                await account.saveIdentityPhoto(bytes);
-              }
-              if (dialogContext.mounted) refreshDialog(() {});
-            } catch (_) {
-              if (dialogContext.mounted) {
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(
-                    content: AppText(
-                      'Allow camera access to take the verification photo.',
-                    ),
-                  ),
-                );
-              }
-            }
-          }
-
-          return Dialog(
-            key: const ValueKey('identity-verification-popup'),
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 24,
-              vertical: 24,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620, maxHeight: 680),
-              child: Container(
-                key: const ValueKey('identity-verification-surface'),
-                width: double.infinity,
-                padding: EdgeInsets.all(isPhone(context) ? 18 : 24),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(26),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: Theme.of(context).brightness == Brightness.dark
-                        ? const [
-                            Color(0xff29394d),
-                            Color(0xff202b3a),
-                            Color(0xff182536),
-                          ]
-                        : const [
-                            Color(0xfffcfdff),
-                            Color(0xffeaf3fc),
-                            Color(0xfff7fbff),
-                          ],
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: .96),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xff0f357d).withValues(alpha: .16),
-                      blurRadius: 14,
-                      offset: const Offset(0, 9),
-                    ),
-                  ],
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.verified_user_outlined,
-                              color: sky,
-                              size: 28,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: AppText(
-                                'Identity verification',
-                                style: TextStyle(
-                                  color: foreground,
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.w800,
-                                  fontFamily: displayFont,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        AppText(
-                          isPerson
-                              ? 'Take a photo of your ID and a selfie. You can skip this for now; your profile will stay Pending and posting remains locked until approval.'
-                              : 'Upload the legal company documents from your profile. The annual subscription remains locked until documents are approved.',
-                          style: const TextStyle(fontSize: 16, height: 1.5),
-                        ),
-                        if (isPerson) ...[
-                          const SizedBox(height: 18),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 8,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: () => capture(selfie: false),
-                                icon: Icon(
-                                  account.identityPhotoBytes == null
-                                      ? Icons.badge_outlined
-                                      : Icons.check_circle_outline,
-                                ),
-                                label: AppText(
-                                  account.identityPhotoBytes == null
-                                      ? 'Take ID photo'
-                                      : 'ID photo captured · retake',
-                                ),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: () => capture(selfie: true),
-                                icon: Icon(
-                                  account.selfiePhotoBytes == null
-                                      ? Icons.face_outlined
-                                      : Icons.check_circle_outline,
-                                ),
-                                label: AppText(
-                                  account.selfiePhotoBytes == null
-                                      ? 'Take selfie'
-                                      : 'Selfie captured · retake',
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          const AppText(
-                            'Photos are previewed in this session only. Secure upload and admin review are not connected; use sample images only.',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ],
-                        const SizedBox(height: 22),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: Wrap(
-                            alignment: WrapAlignment.end,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              if (isPerson)
-                                TextButton(
-                                  onPressed: () =>
-                                      Navigator.pop(dialogContext, false),
-                                  child: const AppText('Skip for now'),
-                                ),
-                              if (!isPerson)
-                                TextButton(
-                                  onPressed: () =>
-                                      Navigator.pop(dialogContext, true),
-                                  child: const AppText('View profile'),
-                                ),
-                              FilledButton(
-                                onPressed:
-                                    isPerson &&
-                                        (account.identityPhotoBytes == null ||
-                                            account.selfiePhotoBytes == null)
-                                    ? null
-                                    : () async {
-                                        if (isPerson) {
-                                          await account.submitVerification();
-                                        }
-                                        if (dialogContext.mounted) {
-                                          Navigator.pop(dialogContext, false);
-                                        }
-                                      },
-                                child: AppText(
-                                  isPerson ? 'Submit for review' : 'Continue',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-    if (goToProfile == true && mounted) navigate(Section.profile);
+    final attempt = _entryAttempt;
+    await openIdentityVerification(context);
+    if (mounted && authenticated && attempt == _entryAttempt) {
+      setState(() => _promptNotifications = true);
+    }
   }
 
   void searchForSkill(String skill) => _go(WorkfolioLocation(
@@ -589,6 +476,7 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
       return LoginScreen(
         isDark: widget.darkMode,
         onAuthenticated: _onAuthenticated,
+        onRegistrationComplete: _onRegistrationComplete,
         initialCreatingAccount: _subview == 'signup',
         onModeChanged: (signup) => _go(WorkfolioLocation(
           login: true, subview: signup ? 'signup' : null,
@@ -600,7 +488,7 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
       builder: (context, _) {
         if (!AccountStore.instance.canEnterAccount) {
           return CompanyAccessScreen(
-            onLogout: _signedOut,
+            onLogout: _logout,
           );
         }
         return _authenticatedBody(context);
@@ -623,6 +511,7 @@ class WorkfolioHomeState extends State<WorkfolioHome> {
               children: [
                 TopBar(
                   compact: compact,
+                  promptNotifications: _promptNotifications,
                   current: current,
                   onSelect: navigate,
                   search: searchController,

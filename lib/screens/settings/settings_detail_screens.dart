@@ -1,3 +1,4 @@
+import '../../widgets/form_design.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -157,7 +158,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
         _field(widget.arabic ? 'نبذة عنك' : 'About you', _bio, max: 4),
         const SizedBox(height: 12),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: navy),
+          style: WorkfolioFormDesign.primaryAction(),
           onPressed: () async {
             final p = await SharedPreferences.getInstance();
             await p.setString('profile_name', _name.text.trim());
@@ -182,11 +183,14 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
       Padding(
         padding: const EdgeInsets.only(bottom: 14),
         child: TextField(
+          style: WorkfolioFormDesign.value(context),
           controller: c,
           maxLines: max,
-          decoration: InputDecoration(
-            labelText: appString(context, label),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          decoration: WorkfolioFormDesign.decoration(
+            context,
+            InputDecoration(
+              labelText: appString(context, label),
+            ),
           ),
         ),
       );
@@ -238,7 +242,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
         ),
         const SizedBox(height: 12),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: navy),
+          style: WorkfolioFormDesign.primaryAction(),
           onPressed: () {
             final msg = _new.text.length < 8
                 ? (widget.arabic
@@ -282,25 +286,28 @@ class _SecurityScreenState extends State<SecurityScreen> {
   Widget _pass(String label, TextEditingController c) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: TextField(
+      style: WorkfolioFormDesign.value(context),
       controller: c,
       obscureText: !_visiblePasswords.contains(c),
-      decoration: InputDecoration(
-        labelText: appString(context, label),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        suffixIcon: IconButton(
-          tooltip: _visiblePasswords.contains(c)
-              ? (widget.arabic ? 'إخفاء كلمة المرور' : 'Hide password')
-              : (widget.arabic ? 'إظهار كلمة المرور' : 'Show password'),
-          onPressed: () => setState(() {
-            if (!_visiblePasswords.remove(c)) {
-              _visiblePasswords.add(c);
-            }
-          }),
-          icon: Icon(
-            _visiblePasswords.contains(c)
-                ? Icons.visibility_outlined
-                : Icons.visibility_off_outlined,
-            color: Theme.of(context).brightness == Brightness.dark ? sky : navy,
+      decoration: WorkfolioFormDesign.decoration(
+        context,
+        InputDecoration(
+          labelText: appString(context, label),
+          suffixIcon: IconButton(
+            tooltip: _visiblePasswords.contains(c)
+                ? (widget.arabic ? 'إخفاء كلمة المرور' : 'Hide password')
+                : (widget.arabic ? 'إظهار كلمة المرور' : 'Show password'),
+            onPressed: () => setState(() {
+              if (!_visiblePasswords.remove(c)) {
+                _visiblePasswords.add(c);
+              }
+            }),
+            icon: Icon(
+              _visiblePasswords.contains(c)
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              color: Theme.of(context).brightness == Brightness.dark ? sky : navy,
+            ),
           ),
         ),
       ),
@@ -414,49 +421,63 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
-          initialValue: _type,
-          decoration: InputDecoration(
-            labelText: appString(
+        WorkfolioFormDesign.dropdown(
+          context,
+          DropdownButtonFormField<String>(
+            style: WorkfolioFormDesign.value(context),
+            isExpanded: true,
+            focusColor: Colors.transparent,
+            initialValue: _type,
+            decoration: WorkfolioFormDesign.decoration(
               context,
-              widget.arabic ? 'نوع الملاحظة' : 'Feedback type',
+              InputDecoration(
+                labelText: appString(
+                  context,
+                  widget.arabic ? 'نوع الملاحظة' : 'Feedback type',
+                ),
+              ),
             ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            items: [
+              'Suggestion',
+              'Bug report',
+              'Other',
+            ].map((v) => DropdownMenuItem(value: v, child: AppText(v))).toList(),
+            onChanged: (v) => setState(() => _type = v ?? _type),
           ),
-          items: [
-            'Suggestion',
-            'Bug report',
-            'Other',
-          ].map((v) => DropdownMenuItem(value: v, child: AppText(v))).toList(),
-          onChanged: (v) => setState(() => _type = v ?? _type),
         ),
         const SizedBox(height: 12),
         TextField(
+          style: WorkfolioFormDesign.value(context),
           controller: _subject,
-          decoration: InputDecoration(
-            labelText: appString(
-              context,
-              widget.arabic ? 'العنوان' : 'Subject',
+          decoration: WorkfolioFormDesign.decoration(
+            context,
+            InputDecoration(
+              labelText: appString(
+                context,
+                widget.arabic ? 'العنوان' : 'Subject',
+              ),
             ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           ),
         ),
         const SizedBox(height: 12),
         TextField(
+          style: WorkfolioFormDesign.value(context),
           controller: _body,
           maxLines: 5,
-          decoration: InputDecoration(
-            labelText: appString(
-              context,
-              widget.arabic ? 'اكتبي ملاحظاتك' : 'Your feedback',
+          decoration: WorkfolioFormDesign.decoration(
+            context,
+            InputDecoration(
+              labelText: appString(
+                context,
+                widget.arabic ? 'اكتبي ملاحظاتك' : 'Your feedback',
+              ),
+              alignLabelWithHint: true,
             ),
-            alignLabelWithHint: true,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           ),
         ),
         const SizedBox(height: 14),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: navy),
+          style: WorkfolioFormDesign.primaryAction(),
           onPressed: () {
             if (_subject.text.trim().isEmpty || _body.text.trim().isEmpty) {
               setState(

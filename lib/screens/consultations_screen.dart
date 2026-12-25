@@ -1,3 +1,4 @@
+import '../widgets/form_design.dart';
 import 'package:flutter/material.dart';
 import '../navigation/history_routes.dart';
 import '../widgets/common.dart';
@@ -372,12 +373,15 @@ class _ConsultationsPageState extends State<ConsultationsPage> {
                       ),
                       const SizedBox(height: 12),
                       TextField(
+                        style: WorkfolioFormDesign.value(context),
                         controller: response,
                         minLines: 4,
                         maxLines: 8,
-                        decoration: InputDecoration(
-                          hintText: appString(context, 'Type your response...'),
-                          border: const OutlineInputBorder(),
+                        decoration: WorkfolioFormDesign.decoration(
+                          context,
+                          InputDecoration(
+                            hintText: appString(context, 'Type your response...'),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -484,6 +488,8 @@ class _NewDialogState extends State<_NewDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    backgroundColor: WorkfolioFormDesign.panel(context),
+    surfaceTintColor: Colors.transparent,
     title: const AppText('New consultation'),
     content: SizedBox(
       width: 480,
@@ -491,32 +497,47 @@ class _NewDialogState extends State<_NewDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            DropdownButtonFormField<String>(
-              initialValue: category,
-              decoration: InputDecoration(
-                labelText: appString(context, 'Category'),
+            WorkfolioFormDesign.dropdown(
+              context,
+              DropdownButtonFormField<String>(
+                style: WorkfolioFormDesign.value(context),
+                isExpanded: true,
+                focusColor: Colors.transparent,
+                initialValue: category,
+                decoration: WorkfolioFormDesign.decoration(
+                  context,
+                  InputDecoration(
+                    labelText: appString(context, 'Category'),
+                  ),
+                ),
+                items: categories
+                    .map((c) => DropdownMenuItem(value: c, child: AppText(c)))
+                    .toList(),
+                onChanged: (v) => setState(() => category = v!),
               ),
-              items: categories
-                  .map((c) => DropdownMenuItem(value: c, child: AppText(c)))
-                  .toList(),
-              onChanged: (v) => setState(() => category = v!),
             ),
             const SizedBox(height: 12),
             TextField(
+              style: WorkfolioFormDesign.value(context),
               controller: subject,
-              decoration: InputDecoration(
-                labelText: appString(context, 'Subject'),
-                border: const OutlineInputBorder(),
+              decoration: WorkfolioFormDesign.decoration(
+                context,
+                InputDecoration(
+                  labelText: appString(context, 'Subject'),
+                ),
               ),
             ),
             const SizedBox(height: 12),
             TextField(
+              style: WorkfolioFormDesign.value(context),
               controller: question,
               minLines: 4,
               maxLines: 7,
-              decoration: InputDecoration(
-                labelText: appString(context, 'Your question'),
-                border: const OutlineInputBorder(),
+              decoration: WorkfolioFormDesign.decoration(
+                context,
+                InputDecoration(
+                  labelText: appString(context, 'Your question'),
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -544,6 +565,7 @@ class _NewDialogState extends State<_NewDialog> {
         child: const AppText('Cancel'),
       ),
       FilledButton(
+        style: WorkfolioFormDesign.primaryAction(),
         onPressed: () {
           if (subject.text.trim().isEmpty || question.text.trim().isEmpty) {
             return;
