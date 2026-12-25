@@ -1,3 +1,4 @@
+import 'form_design.dart';
 import 'package:flutter/material.dart';
 import '../navigation/history_routes.dart';
 
@@ -57,6 +58,8 @@ class _ProfileOptionDialogState extends State<_ProfileOptionDialog> {
         )
         .toList();
     return AlertDialog(
+      backgroundColor: WorkfolioFormDesign.panel(context),
+      surfaceTintColor: Colors.transparent,
       title: AppText(widget.title),
       content: SizedBox(
         width: 480,
@@ -64,13 +67,16 @@ class _ProfileOptionDialogState extends State<_ProfileOptionDialog> {
         child: Column(
           children: [
             TextField(
+              style: WorkfolioFormDesign.value(context),
               controller: _search,
               autofocus: !isPhone(context),
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                labelText: 'Search',
-                border: OutlineInputBorder(),
+              decoration: WorkfolioFormDesign.decoration(
+                context,
+                const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  labelText: 'Search',
+                ),
               ),
             ),
             const SizedBox(height: 10),
@@ -144,6 +150,8 @@ class _SkillDialogState extends State<_SkillDialog> {
       ..._selected,
     }.where((item) => item.toLowerCase().contains(query)).toList();
     return AlertDialog(
+      backgroundColor: WorkfolioFormDesign.panel(context),
+      surfaceTintColor: Colors.transparent,
       title: AppText('Select skills (${_selected.length})'),
       content: SizedBox(
         width: 480,
@@ -151,13 +159,16 @@ class _SkillDialogState extends State<_SkillDialog> {
         child: Column(
           children: [
             TextField(
+              style: WorkfolioFormDesign.value(context),
               controller: _search,
               autofocus: !isPhone(context),
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                labelText: 'Search skills',
-                border: OutlineInputBorder(),
+              decoration: WorkfolioFormDesign.decoration(
+                context,
+                const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  labelText: 'Search skills',
+                ),
               ),
             ),
             const SizedBox(height: 10),

@@ -5,6 +5,7 @@ import 'package:workfolio/data/account_store.dart';
 import 'package:workfolio/data/payment_data.dart';
 import 'package:workfolio/screens/payments_screen.dart';
 import 'package:workfolio/screens/project_workspace_screen.dart';
+import 'package:workfolio/widgets/common.dart';
 
 void main() {
   Future<void> setAccount({
@@ -252,4 +253,26 @@ void main() {
       expect(find.text('Transaction history'), findsOneWidget);
     },
   );
+  testWidgets('payment backdrop fills the viewport in both themes', (tester) async {
+    await setAccount();
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final mode in [ThemeMode.dark, ThemeMode.light]) {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData.light(),
+        darkTheme: ThemeData.dark(),
+        themeMode: mode,
+        home: const PaymentCenterScreen(),
+      ));
+      await tester.pump();
+      final background = tester.getRect(find.byType(AmbientBackground));
+      expect(background.bottom, closeTo(1000, .01));
+      expect(background.width, closeTo(1280, .01));
+      expect(background.top, closeTo(tester.getRect(find.byType(AppBar)).bottom, .01));
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
 }

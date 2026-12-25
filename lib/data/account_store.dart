@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'business_suite.dart';
+import 'feature_integrations.dart';
 import 'individual_terms.dart';
 
 class AccountStore extends ChangeNotifier {
@@ -26,10 +27,16 @@ class AccountStore extends ChangeNotifier {
   DateTime? _confirmedCompanyExpiresAt;
 
   Uint8List? identityPhotoBytes;
+  Uint8List? identityBackPhotoBytes;
+  bool verificationRejected = false;
+  String? verificationReviewNote;
   Uint8List? selfiePhotoBytes;
   Uint8List? profilePhotoBytes;
+  Uint8List? coverPhotoBytes;
   String get verificationStatus => isVerified
       ? 'Approved'
+      : verificationRejected
+      ? 'Rejected'
       : verificationSubmitted
       ? 'Pending Review'
       : 'Not Verified';
@@ -132,12 +139,16 @@ class AccountStore extends ChangeNotifier {
     verificationFiles = prefs.getStringList('verification_files') ?? [];
     isVerified = prefs.getBool('account_verified') ?? false;
     verificationSubmitted = prefs.getBool('verification_submitted') ?? false;
-    final identityPhoto = prefs.getString('identity_photo_base64');
-    final selfiePhoto = prefs.getString('verification_selfie_base64');
-    if (identityPhoto != null) identityPhotoBytes = base64Decode(identityPhoto);
-    if (selfiePhoto != null) selfiePhotoBytes = base64Decode(selfiePhoto);
+    clearVerificationPhotos();
+    verificationRejected = false;
+    verificationReviewNote = null;
+    await prefs.remove('identity_photo_base64');
+    await prefs.remove('verification_selfie_base64');
+    if (FeatureIntegrations.instance.verificationConnected && accountType != 'Company') { isVerified = false; verificationSubmitted = false; }
     final photo = prefs.getString('profile_photo_base64');
-    if (photo != null) profilePhotoBytes = base64Decode(photo);
+    profilePhotoBytes = photo == null ? null : base64Decode(photo);
+    final cover = prefs.getString('profile_cover_base64');
+    coverPhotoBytes = cover == null ? null : base64Decode(cover);
     notifyListeners();
   }
 
@@ -155,7 +166,14 @@ class AccountStore extends ChangeNotifier {
   }) async {
     final prefs = await SharedPreferences.getInstance();
     accountType = type;
-    accountEmail = email ?? prefs.getString('profile_email') ?? '';
+    final nextEmail = email ?? prefs.getString('profile_email') ?? '';
+    if (nextEmail.toLowerCase() != accountEmail.toLowerCase()) {
+      profilePhotoBytes = null;
+      coverPhotoBytes = null;
+      await prefs.remove('profile_photo_base64');
+      await prefs.remove('profile_cover_base64');
+    }
+    accountEmail = nextEmail;
     accountName = fullName;
     _confirmedCompanyExpiresAt = null;
     companyTermsAccepted = type == 'Company' && acceptedCompanyTerms;
@@ -168,8 +186,9 @@ class AccountStore extends ChangeNotifier {
     isVerified = false;
     verificationSubmitted =
         type == 'Company' && documents.length >= 2 && companyTermsAccepted;
-    identityPhotoBytes = null;
-    selfiePhotoBytes = null;
+    clearVerificationPhotos();
+    verificationRejected = false;
+    verificationReviewNote = null;
     await prefs.setString('account_type', accountType);
     if (email != null) await prefs.setString('profile_email', email);
     if (companyTermsAccepted) {
@@ -253,6 +272,8 @@ class AccountStore extends ChangeNotifier {
 
   Future<void> saveIdentityPhoto(Uint8List bytes) async {
     identityPhotoBytes = bytes;
+    identityBackPhotoBytes = null;
+    selfiePhotoBytes = null;
     isVerified = false;
     verificationSubmitted = false;
     final prefs = await SharedPreferences.getInstance();
@@ -260,6 +281,18 @@ class AccountStore extends ChangeNotifier {
     await prefs.setBool('account_verified', false);
     await prefs.setBool('verification_submitted', false);
     notifyListeners();
+  }
+
+  Future<void> saveIdentityBackPhoto(Uint8List bytes) async {
+    identityBackPhotoBytes = bytes;
+    selfiePhotoBytes = null;
+    notifyListeners();
+  }
+
+  void clearVerificationPhotos() {
+    identityPhotoBytes = null;
+    identityBackPhotoBytes = null;
+    selfiePhotoBytes = null;
   }
 
   Future<void> saveSelfiePhoto(Uint8List bytes) async {
@@ -276,25 +309,86 @@ class AccountStore extends ChangeNotifier {
   Future<void> submitVerification() async {
     if (accountType == 'Company'
         ? verificationFiles.length < 2 || !companyTermsAccepted
-        : identityPhotoBytes == null || selfiePhotoBytes == null) {
+        : identityPhotoBytes == null || identityBackPhotoBytes == null || selfiePhotoBytes == null) {
       return;
     }
+    if (accountType != 'Company') {
+      final captures = [identityPhotoBytes!, identityBackPhotoBytes!, selfiePhotoBytes!];
+      if (captures.any((image) => image.isEmpty || image.length > 5 * 1024 * 1024)) {
+        throw StateError('Retake a clear photo under 5 MB.');
+      }
+      if (listEquals(captures[0], captures[1]) ||
+          listEquals(captures[0], captures[2]) ||
+          listEquals(captures[1], captures[2])) {
+        throw StateError('Use a different photo for each verification step.');
+      }
+    }
+    final service = FeatureIntegrations.instance;
+    if (service.verificationConnected && accountType != 'Company') {
+      final owner = accountEmail;
+      final result = await service.submitIdentity!(IdentityCapture(
+        front: identityPhotoBytes!,
+        back: identityBackPhotoBytes!,
+        selfie: selfiePhotoBytes!,
+      ));
+      if (owner != accountEmail) throw StateError('Account changed during submission');
+      if (result.state != IdentityReviewState.pending) {
+        throw StateError('The server did not accept this review request as pending');
+      }
+    }
+    verificationRejected = false;
     verificationSubmitted = true;
     isVerified = false;
+    clearVerificationPhotos();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('verification_submitted', true);
     await prefs.setBool('account_verified', false);
     notifyListeners();
   }
 
+  /// Apply only status returned by the authenticated backend adapter.
+  /// An unconnected frontend remains in local preview mode.
+  Future<void> refreshIdentityReview() async {
+    final service = FeatureIntegrations.instance;
+    if (!service.verificationConnected || accountType == 'Company') return;
+    final owner = accountEmail;
+    final result = await service.fetchIdentityStatus!();
+    if (owner != accountEmail) return;
+    isVerified = result.state == IdentityReviewState.verified;
+    verificationSubmitted = result.state == IdentityReviewState.pending;
+    verificationRejected = result.state == IdentityReviewState.rejected;
+    verificationReviewNote = result.note;
+    // Connected approvals must be re-read from the server; never persist an
+    // editable browser preference as verified authority.
+    notifyListeners();
+  }
+
+  Future<void> setCoverPhoto(Uint8List? bytes) async {
+    if (bytes != null && (bytes.isEmpty || bytes.length > 2 * 1024 * 1024)) {
+      throw StateError('Choose a cover photo under 2 MB');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (bytes == null) {
+      await prefs.remove('profile_cover_base64');
+    } else if (!await prefs.setString('profile_cover_base64', base64Encode(bytes))) {
+      throw StateError('Could not save cover');
+    }
+    coverPhotoBytes = bytes;
+    notifyListeners();
+  }
+
   Future<void> setProfilePhoto(Uint8List? bytes) async {
-    profilePhotoBytes = bytes;
+    if (bytes != null && (bytes.isEmpty || bytes.length > 2 * 1024 * 1024)) {
+      throw StateError('Choose a profile photo under 2 MB');
+    }
     final prefs = await SharedPreferences.getInstance();
     if (bytes == null) {
       await prefs.remove('profile_photo_base64');
     } else {
-      await prefs.setString('profile_photo_base64', base64Encode(bytes));
+      if (!await prefs.setString('profile_photo_base64', base64Encode(bytes))) throw StateError('Could not save image');
     }
+    profilePhotoBytes = bytes;
     notifyListeners();
   }
 }
+

@@ -1,10 +1,10 @@
+import '../widgets/form_design.dart';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
 import '../navigation/history_routes.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 
 import 'company_terms_screen.dart';
@@ -16,6 +16,7 @@ import '../data/account_store.dart';
 import '../data/profile_options.dart';
 import '../widgets/profile_choice.dart';
 import '../widgets/common.dart';
+import '../widgets/photo_picker.dart';
 
 class CompleteProfileScreen extends StatefulWidget {
   const CompleteProfileScreen({
@@ -24,10 +25,15 @@ class CompleteProfileScreen extends StatefulWidget {
     required this.email,
     this.initialType,
     this.pickCompanyDocuments,
+    this.onRegistrationComplete,
   });
   final String fullName, email;
   final String? initialType;
   final Future<List<String>> Function()? pickCompanyDocuments;
+  /// Optional only for the initial signup flow. Company reapplications and
+  /// standalone profile forms still return their normal typed result.
+  final Future<bool> Function(BuildContext registrationContext)?
+      onRegistrationComplete;
   @override
   State<CompleteProfileScreen> createState() => _CompleteProfileScreenState();
 }
@@ -123,6 +129,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
   Uint8List? _photo;
   bool _saving = false;
+  bool _profileSaved = false;
+  bool _entryFailed = false;
   String _value(String name) => _fields[name]!.text.trim();
 
   @override
@@ -154,8 +162,50 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     });
   }
 
+  bool get _isCurrent => mounted && ModalRoute.of(context)?.isCurrent == true;
+
+  Future<void> _finishRegistration() async {
+    if (!_isCurrent) return;
+    final complete = widget.onRegistrationComplete;
+    if (complete == null) {
+      Navigator.pop(context, true);
+      return;
+    }
+
+    // Every profile/terms write has completed. Keep this screen on top while
+    // the shell prepares the account. Never pop back to the login form first.
+    if (!_profileSaved) setState(() => _profileSaved = true);
+    bool entered = false;
+    try {
+      if (AccountStore.instance.accountEmail.trim().toLowerCase() ==
+          widget.email.trim().toLowerCase()) {
+        entered = await complete(context);
+      }
+    } catch (_) {
+      // The saved profile can be used to retry the shell handoff without
+      // creating the account again or accepting the terms a second time.
+    }
+    if (!_isCurrent) return;
+    if (entered) {
+      // The app's history reset usually removes this route already. A normal
+      // Navigator (e.g. an isolated screen) still needs its successful pop.
+      Navigator.pop(context, true);
+    } else {
+      setState(() => _entryFailed = true);
+    }
+  }
+
   Future<void> _save() async {
     if (_saving) return;
+    if (_profileSaved) {
+      setState(() => _saving = true);
+      try {
+        await _finishRegistration();
+      } finally {
+        if (_isCurrent) setState(() => _saving = false);
+      }
+      return;
+    }
     FocusScope.of(context).unfocus();
     final invalid = _form.currentState!.validateGranularly();
     if (invalid.isNotEmpty) {
@@ -246,7 +296,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         await prefs.setString('profile_links_json', jsonEncode(links));
         await prefs.setString('profile_links', website);
         if (_photo != null) await AccountStore.instance.setProfilePhoto(_photo);
-        if (mounted) Navigator.pop(context, true);
+        await _finishRegistration();
         return;
       }
       await prefs.setString('profile_skills', _skills.join(', '));
@@ -286,9 +336,9 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         await prefs.setString('profile_${field.value}', _value(field.key));
       }
       if (_photo != null) await AccountStore.instance.setProfilePhoto(_photo);
-      if (mounted) Navigator.pop(context, true);
+      await _finishRegistration();
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (_isCurrent) setState(() => _saving = false);
     }
   }
 
@@ -300,12 +350,15 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: TextFormField(
+      style: WorkfolioFormDesign.value(context),
       controller: _fields[label],
       maxLines: lines,
       keyboardType: keyboard,
-      decoration: InputDecoration(
-        labelText: appString(context, label),
-        border: const OutlineInputBorder(),
+      decoration: WorkfolioFormDesign.decoration(
+        context,
+        InputDecoration(
+          labelText: appString(context, label),
+        ),
       ),
       validator: required
           ? (value) {
@@ -338,17 +391,24 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       builder: (state) => InkWell(
         key: ValueKey('choose-$label'),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(11),
+        hoverColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        splashColor: Colors.transparent,
+        focusColor: WorkfolioFormDesign.accent(context).withValues(alpha: .08),
         child: InputDecorator(
-          decoration: InputDecoration(
-            labelText: appString(context, label),
-            errorText: state.errorText,
-            border: const OutlineInputBorder(),
-            suffixIcon: const Icon(Icons.arrow_drop_down),
+          decoration: WorkfolioFormDesign.decoration(
+            context,
+            InputDecoration(
+              labelText: appString(context, label),
+              errorText: state.errorText,
+              suffixIcon: const Icon(Icons.arrow_drop_down),
+            ),
           ),
           isEmpty: value == null,
           child: Text(
             value ?? '',
+            style: WorkfolioFormDesign.value(context),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -359,59 +419,70 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
   Widget _phoneField() => Padding(
     padding: const EdgeInsets.only(bottom: 14),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 115,
-          child: _choice('Country code', callingCode(_country), () async {
-            final country = await chooseProfileOption(
-              context,
-              title: 'Select country',
-              options: phoneCountries,
-              selected: _country,
-              label: phoneCountryLabel,
-            );
-            if (mounted && country != null) setState(() => _country = country);
-          }),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: TextFormField(
-            controller: _fields['Phone number'],
-            keyboardType: TextInputType.phone,
-            inputFormatters: [
-              TextInputFormatter.withFunction((old, next) {
-                final normalized = next.text.replaceAllMapped(
-                  RegExp('[٠-٩۰-۹]'),
-                  (match) => (match[0]!.codeUnitAt(0) % 16).toString(),
-                );
-                return next.copyWith(text: normalized);
-              }),
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(15),
-            ],
-            decoration: const InputDecoration(
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final country = _choice('Country code', callingCode(_country), () async {
+          final country = await chooseProfileOption(
+            context,
+            title: 'Select country',
+            options: phoneCountries,
+            selected: _country,
+            label: phoneCountryLabel,
+          );
+          if (mounted && country != null) setState(() => _country = country);
+        });
+        final phone = TextFormField(
+          style: WorkfolioFormDesign.value(context),
+          controller: _fields['Phone number'],
+          keyboardType: TextInputType.phone,
+          inputFormatters: [
+            TextInputFormatter.withFunction((old, next) {
+              final normalized = next.text.replaceAllMapped(
+                RegExp('[٠-٩۰-۹]'),
+                (match) => (match[0]!.codeUnitAt(0) % 16).toString(),
+              );
+              return next.copyWith(text: normalized);
+            }),
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(15),
+          ],
+          decoration: WorkfolioFormDesign.decoration(
+            context,
+            const InputDecoration(
               labelText: 'Phone number',
-              border: OutlineInputBorder(),
             ),
-            validator: (value) {
-              final digits = nationalPhoneNumber(_country, value ?? '');
-              if (digits.length < 5 ||
-                  digits.length + callingCode(_country).length - 1 > 15) {
-                return 'Enter a valid phone number';
-              }
-              if (_country.startsWith('Egypt|') &&
-                  digits.length != 10 &&
-                  digits.length != 8 &&
-                  digits.length != 9) {
-                return 'Enter a valid Egyptian phone number';
-              }
-              return null;
-            },
           ),
-        ),
-      ],
+          validator: (value) {
+            final digits = nationalPhoneNumber(_country, value ?? '');
+            if (digits.length < 5 ||
+                digits.length + callingCode(_country).length - 1 > 15) {
+              return 'Enter a valid phone number';
+            }
+            if (_country.startsWith('Egypt|') &&
+                digits.length != 10 &&
+                digits.length != 8 &&
+                digits.length != 9) {
+              return 'Enter a valid Egyptian phone number';
+            }
+            return null;
+          },
+        );
+        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        if (constraints.maxWidth < 400 * scale) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [country, phone],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 176 * scale, child: country),
+            const SizedBox(width: 12),
+            Expanded(child: phone),
+          ],
+        );
+      },
     ),
   );
 
@@ -531,11 +602,14 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         ),
         if (_links[i].website == 'Other website') ...[
           TextFormField(
+            style: WorkfolioFormDesign.value(context),
             key: ObjectKey(_links[i].customName),
             controller: _links[i].customName,
-            decoration: const InputDecoration(
-              labelText: 'Website name',
-              border: OutlineInputBorder(),
+            decoration: WorkfolioFormDesign.decoration(
+              context,
+              const InputDecoration(
+                labelText: 'Website name',
+              ),
             ),
             validator: (value) =>
                 _links[i].url.text.trim().isNotEmpty &&
@@ -546,17 +620,20 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           const SizedBox(height: 10),
         ],
         TextFormField(
+          style: WorkfolioFormDesign.value(context),
           key: ObjectKey(_links[i].url),
           controller: _links[i].url,
           keyboardType: TextInputType.url,
-          decoration: InputDecoration(
-            labelText:
-                _links[i].website != null &&
-                    _links[i].website != 'Other website'
-                ? '${_links[i].website} URL'
-                : 'Website URL',
-            hintText: 'https://…',
-            border: const OutlineInputBorder(),
+          decoration: WorkfolioFormDesign.decoration(
+            context,
+            InputDecoration(
+              labelText:
+                  _links[i].website != null &&
+                      _links[i].website != 'Other website'
+                  ? '${_links[i].website} URL'
+                  : 'Website URL',
+              hintText: 'https://…',
+            ),
           ),
           validator: (value) {
             if ((value ?? '').trim().isEmpty) {
@@ -579,10 +656,49 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    if (_entryFailed) {
+      return Scaffold(
+        appBar: AppBar(title: const AppText('Complete your profile')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const AppText(
+                    'Your profile is saved. Try opening Workfolio again.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    style: WorkfolioFormDesign.primaryAction(),
+                    onPressed: _saving ? null : _save,
+                    child: AppText(
+                      _saving ? 'Opening Workfolio…' : 'Continue to Workfolio',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return _buildProfileForm(context);
+  }
+
+  Widget _protectDuringSave(Widget child) => ExcludeFocus(
+    excluding: _saving,
+    child: AbsorbPointer(absorbing: _saving, child: child),
+  );
+
+  Widget _buildProfileForm(BuildContext context) => Scaffold(
     resizeToAvoidBottomInset: !isPhone(context),
     appBar: AppBar(title: const AppText('Complete your profile')),
-    body: Stack(
+    body: _protectDuringSave(Stack(
       children: [
         Positioned.fill(
           child: AmbientBackground(
@@ -620,20 +736,26 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                         ),
                         const SizedBox(height: 20),
                         TextFormField(
+                          style: WorkfolioFormDesign.value(context),
                           initialValue: widget.fullName,
                           readOnly: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Full name',
-                            border: OutlineInputBorder(),
+                          decoration: WorkfolioFormDesign.decoration(
+                            context,
+                            const InputDecoration(
+                              labelText: 'Full name',
+                            ),
                           ),
                         ),
                         const SizedBox(height: 14),
                         TextFormField(
+                          style: WorkfolioFormDesign.value(context),
                           initialValue: widget.email,
                           readOnly: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Email address',
-                            border: OutlineInputBorder(),
+                          decoration: WorkfolioFormDesign.decoration(
+                            context,
+                            const InputDecoration(
+                              labelText: 'Email address',
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -642,25 +764,33 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                           style: TextStyle(color: orange),
                         ),
                         const SizedBox(height: 18),
-                        DropdownButtonFormField<String>(
-                          initialValue: _type,
-                          decoration: const InputDecoration(
-                            labelText: 'Account type',
-                            border: OutlineInputBorder(),
+                        WorkfolioFormDesign.dropdown(
+                          context,
+                          DropdownButtonFormField<String>(
+                            style: WorkfolioFormDesign.value(context),
+                            isExpanded: true,
+                            focusColor: Colors.transparent,
+                            initialValue: _type,
+                            decoration: WorkfolioFormDesign.decoration(
+                              context,
+                              const InputDecoration(
+                                labelText: 'Account type',
+                              ),
+                            ),
+                            items: ['Freelancer', 'Hirer', 'Company']
+                                .map(
+                                  (type) => DropdownMenuItem(
+                                    value: type,
+                                    child: AppText(type),
+                                  ),
+                                )
+                                .toList(),
+                            validator: (value) =>
+                                value == null ? 'Select an account type' : null,
+                            onChanged: widget.initialType == 'Company'
+                                ? null
+                                : (value) => setState(() => _type = value),
                           ),
-                          items: ['Freelancer', 'Hirer', 'Company']
-                              .map(
-                                (type) => DropdownMenuItem(
-                                  value: type,
-                                  child: AppText(type),
-                                ),
-                              )
-                              .toList(),
-                          validator: (value) =>
-                              value == null ? 'Select an account type' : null,
-                          onChanged: widget.initialType == 'Company'
-                              ? null
-                              : (value) => setState(() => _type = value),
                         ),
                         const SizedBox(height: 16),
                         Row(
@@ -678,13 +808,13 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                             Flexible(
                               child: OutlinedButton.icon(
                                 onPressed: () async {
-                                  final image = await ImagePicker().pickImage(
-                                    source: ImageSource.gallery,
-                                    maxWidth: 800,
-                                  );
-                                  if (image == null) return;
-                                  final bytes = await image.readAsBytes();
-                                  if (mounted) setState(() => _photo = bytes);
+                                  final bytes = await pickWorkfolioPhoto(context, maxWidth: 800);
+                                  if (bytes == null || !mounted) return;
+                                  if (bytes.isEmpty || bytes.length > 2 * 1024 * 1024) {
+                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: AppText('Choose a photo under 2 MB.')));
+                                    return;
+                                  }
+                                  setState(() => _photo = bytes);
                                 },
                                 icon: const Icon(Icons.image_outlined),
                                 label: AppText(
@@ -799,6 +929,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                         ],
                         const SizedBox(height: 20),
                         FilledButton(
+                          style: WorkfolioFormDesign.primaryAction(),
                           onPressed:
                               _saving ||
                                   (!isPhone(context) &&
@@ -808,7 +939,9 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                               : _save,
                           child: AppText(
                             _saving
-                                ? 'Saving…'
+                                ? (_profileSaved
+                                      ? 'Opening Workfolio…'
+                                      : 'Saving…')
                                 : 'Continue to terms & conditions',
                           ),
                         ),
@@ -827,7 +960,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           ),
         ),
       ],
-    ),
+    )),
   );
 }
 

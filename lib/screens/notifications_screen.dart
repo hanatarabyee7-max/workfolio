@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../data/activity_store.dart';
 import '../widgets/common.dart';
+import '../widgets/notification_permission.dart';
+import 'package:flutter/foundation.dart';
 
 class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
@@ -58,6 +60,18 @@ class NotificationsPage extends StatelessWidget {
           AppText(
             'Likes, reposts, comments, reactions, follows, and more.',
             style: TextStyle(color: dark ? orange : Colors.black54),
+          ),
+          if (kIsWeb) TextButton.icon(
+            onPressed: () async {
+              try {
+                final status = await requestNotificationAccess();
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(notificationStatusMessage(status))));
+              } catch (_) {
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: AppText('Could not enable notifications.')));
+              }
+            },
+            icon: const Icon(Icons.notifications_active_outlined),
+            label: const AppText('Enable browser notifications'),
           ),
           const SizedBox(height: 18),
           ValueListenableBuilder<List<ActivityNotification>>(

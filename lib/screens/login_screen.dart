@@ -1,3 +1,4 @@
+import '../widgets/form_design.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
     required this.onAuthenticated,
+    this.onRegistrationComplete,
     this.initialCreatingAccount = false,
     this.onModeChanged,
     this.isDark = false,
@@ -19,6 +21,7 @@ class LoginScreen extends StatefulWidget {
   });
 
   final VoidCallback onAuthenticated;
+  final Future<bool> Function(BuildContext registrationContext)? onRegistrationComplete;
   final bool initialCreatingAccount;
   final ValueChanged<bool>? onModeChanged;
   final bool isDark;
@@ -521,6 +524,7 @@ class _LoginScreenState extends State<LoginScreen>
             _label('Full name'),
             const SizedBox(height: 7),
             TextFormField(
+              style: WorkfolioFormDesign.value(context),
               controller: _name,
               textInputAction: TextInputAction.next,
               decoration: _input(
@@ -537,6 +541,7 @@ class _LoginScreenState extends State<LoginScreen>
           _label('Email address'),
           const SizedBox(height: 7),
           TextFormField(
+            style: WorkfolioFormDesign.value(context),
             controller: _email,
             focusNode: _emailFocus,
             keyboardType: TextInputType.emailAddress,
@@ -559,6 +564,7 @@ class _LoginScreenState extends State<LoginScreen>
           _label('Password'),
           const SizedBox(height: 7),
           TextFormField(
+            style: WorkfolioFormDesign.value(context),
             controller: _password,
             focusNode: _passwordFocus,
             obscureText: _hidePassword,
@@ -599,6 +605,7 @@ class _LoginScreenState extends State<LoginScreen>
             _label('Confirm password'),
             const SizedBox(height: 7),
             TextFormField(
+              style: WorkfolioFormDesign.value(context),
               controller: _confirmPassword,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: isPhone(context) ? (_) => _submit() : null,
@@ -734,34 +741,19 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _label(String text) => AppText(
     text,
-    style: const TextStyle(
-      color: ink,
-      fontSize: 12,
-      fontWeight: FontWeight.w700,
-    ),
+    style: WorkfolioFormDesign.label(context),
   );
 
   InputDecoration _input(BuildContext context, String hint, IconData icon) =>
-      InputDecoration(
-        hintText: appString(context, hint),
-        prefixIcon: Icon(icon, color: sky, size: 20),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: .28),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 15,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xffe5eaf1)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xffe5eaf1)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: navy, width: 1.5),
+      WorkfolioFormDesign.decoration(
+        context,
+        InputDecoration(
+          hintText: appString(context, hint),
+          prefixIcon: Icon(icon, color: sky, size: 20),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 15,
+          ),
         ),
       );
 
@@ -823,6 +815,7 @@ class _LoginScreenState extends State<LoginScreen>
 
     if (_creatingAccount) {
       if (isPhone(context)) _formFocus.unfocus();
+      final finishRegistration = widget.onRegistrationComplete;
       final completed = await pushHistoryRoute<bool>(
         context,
         name: 'complete-profile',
@@ -831,10 +824,16 @@ class _LoginScreenState extends State<LoginScreen>
           (_) => CompleteProfileScreen(
             fullName: _name.text.trim(),
             email: _email.text.trim(),
+            onRegistrationComplete: finishRegistration,
           ),
+          // A cached image of the login route must not appear during handoff.
+          allowSnapshotting: finishRegistration == null,
         ),
       );
-      if (completed != true) return;
+      // In the app, registration itself opens the authenticated shell while
+      // this route is still visible. Do not authenticate a second time after
+      // the history controller dismisses the registration route.
+      if (finishRegistration != null || completed != true) return;
     } else {
       await AccountStore.instance.ensurePendingAccount();
     }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/activity_store.dart';
 import '../data/account_store.dart';
 import 'common.dart';
+import 'notification_permission.dart';
 
 class TopBar extends StatelessWidget {
   const TopBar({
@@ -13,9 +14,11 @@ class TopBar extends StatelessWidget {
     required this.current,
     required this.onSelect,
     required this.search,
+    this.promptNotifications = false,
   });
 
   final bool compact;
+  final bool promptNotifications;
   final Section current;
   final ValueChanged<Section> onSelect;
   final TextEditingController search;
@@ -258,7 +261,7 @@ class TopBar extends StatelessWidget {
         ),
         hintText: appString(context, 'Search Workfolio'),
         hintStyle: TextStyle(
-          fontSize: 12,
+          fontSize: 14,
           color: dark
               ? canvas.withValues(alpha: .6)
               : ink.withValues(alpha: .6),
@@ -297,7 +300,7 @@ class TopBar extends StatelessWidget {
   );
 
   Widget _notificationAction(BuildContext context, bool dark) =>
-      ValueListenableBuilder<List<ActivityNotification>>(
+      NotificationPermissionAnchor(prompt: promptNotifications, child: ValueListenableBuilder<List<ActivityNotification>>(
         valueListenable: ActivityStore.instance.notifications,
         builder: (context, items, _) {
           final unread = items.where((item) => item.unread).length;
@@ -327,7 +330,7 @@ class TopBar extends StatelessWidget {
             ],
           );
         },
-      );
+      ));
 }
 
 class _TopNavLink extends StatelessWidget {
@@ -370,7 +373,7 @@ class _TopNavLink extends StatelessWidget {
                 horizontal: label.isEmpty
                     ? (compact ? 12 : 11)
                     : compact
-                    ? 10
+                    ? 8
                     : 9,
                 vertical: 9,
               ),
@@ -387,7 +390,7 @@ class _TopNavLink extends StatelessWidget {
                 children: [
                   Icon(
                     icon,
-                    size: compact ? 16 : 15,
+                    size: compact ? 18 : 19,
                     color: active
                         ? (dark ? sky : navy)
                         : (dark
@@ -395,11 +398,11 @@ class _TopNavLink extends StatelessWidget {
                               : ink.withValues(alpha: .76)),
                   ),
                   if (label.isNotEmpty) ...[
-                    const SizedBox(width: 5),
+                    const SizedBox(width: 6),
                     AppText(
                       label,
                       style: TextStyle(
-                        fontSize: compact ? 11 : 10.5,
+                        fontSize: compact ? 13.5 : 15,
                         fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                         color: active
                             ? (dark ? canvas : navy)

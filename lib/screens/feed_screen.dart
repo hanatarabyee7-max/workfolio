@@ -1,3 +1,4 @@
+import '../widgets/form_design.dart';
 import 'package:flutter/material.dart';
 import '../navigation/history_routes.dart';
 import 'package:flutter/services.dart';
@@ -77,7 +78,7 @@ class _FeedPageState extends State<FeedPage> {
         showMessage(
           published
               ? 'Your post was published!'
-              : AccountStore.instance.postRestrictionMessage,
+              : _canPost ? 'Could not publish. Please retry.' : AccountStore.instance.postRestrictionMessage,
         );
       }
     }
@@ -321,6 +322,7 @@ class _CreatePostDialogState extends State<_CreatePostDialog> {
               SizedBox(
                 height: 180,
                 child: TextField(
+                  style: WorkfolioFormDesign.value(context),
                   controller: _controller,
                   autofocus: true,
                   keyboardType: TextInputType.multiline,
@@ -330,32 +332,15 @@ class _CreatePostDialogState extends State<_CreatePostDialog> {
                   maxLines: null,
                   minLines: null,
                   maxLength: 500,
-                  decoration: InputDecoration(
-                    hintText: appString(
-                      context,
-                      'What would you like to share?',
-                    ),
-                    alignLabelWithHint: true,
-                    filled: true,
-                    fillColor: Theme.of(context).brightness == Brightness.dark
-                        ? const Color(0xff182536).withValues(alpha: .52)
-                        : Colors.white.withValues(alpha: .78),
-                    contentPadding: const EdgeInsets.all(15),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white24
-                            : const Color(0xffcbd9e5),
+                  decoration: WorkfolioFormDesign.decoration(
+                    context,
+                    InputDecoration(
+                      hintText: appString(
+                        context,
+                        'What would you like to share?',
                       ),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white24
-                            : const Color(0xffcbd9e5),
-                      ),
+                      alignLabelWithHint: true,
+                      contentPadding: const EdgeInsets.all(15),
                     ),
                   ),
                 ),
@@ -370,7 +355,7 @@ class _CreatePostDialogState extends State<_CreatePostDialog> {
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: navy),
+                    style: WorkfolioFormDesign.primaryAction(),
                     onPressed: () {
                       final text = _controller.text.trim();
                       if (text.isNotEmpty) Navigator.pop(context, text);
@@ -633,6 +618,10 @@ class _PostCardState extends State<PostCard> {
   }
 
   void toggleRepost() {
+    if (!reposted && !AccountStore.instance.canPublishSocialPosts) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(AccountStore.instance.postRestrictionMessage)));
+      return;
+    }
     setState(() {
       reposted = !reposted;
       reposts += reposted ? 1 : -1;
@@ -881,6 +870,10 @@ class _ProjectPostState extends State<ProjectPost> {
     final isLike = action == 'like';
     final id = isLike ? 'like-ahmed-post' : 'repost-ahmed-post';
     final active = isLike ? !liked : !reposted;
+    if (!isLike && active && !AccountStore.instance.canPublishSocialPosts) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: AppText(AccountStore.instance.postRestrictionMessage)));
+      return;
+    }
     setState(() {
       if (isLike) {
         liked = active;

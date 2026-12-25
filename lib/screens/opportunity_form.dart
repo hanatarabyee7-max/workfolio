@@ -1,3 +1,4 @@
+import '../widgets/form_design.dart';
 import 'package:flutter/material.dart';
 import '../navigation/history_routes.dart';
 
@@ -209,13 +210,16 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: TextFormField(
+      style: WorkfolioFormDesign.value(context),
       key: ValueKey('opportunity-$key'),
       controller: _fields[key],
       maxLines: lines,
-      decoration: InputDecoration(
-        labelText: appString(context, label),
-        hintText: hint,
-        border: const OutlineInputBorder(),
+      decoration: WorkfolioFormDesign.decoration(
+        context,
+        InputDecoration(
+          labelText: appString(context, label),
+          hintText: hint,
+        ),
       ),
       validator: (value) {
         if (required && (value ?? '').trim().isEmpty) return 'Required';
@@ -229,6 +233,8 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
 
   @override
   Widget build(BuildContext context) => Dialog(
+    backgroundColor: WorkfolioFormDesign.panel(context),
+    surfaceTintColor: Colors.transparent,
     insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 560),
@@ -289,34 +295,42 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
                           'title',
                           isProject ? 'Project title' : 'Job title',
                         ),
-                        DropdownButtonFormField<String>(
-                          initialValue: category,
-                          decoration: const InputDecoration(
-                            labelText: 'Specialty',
-                            border: OutlineInputBorder(),
+                        WorkfolioFormDesign.dropdown(
+                          context,
+                          DropdownButtonFormField<String>(
+                            style: WorkfolioFormDesign.value(context),
+                            isExpanded: true,
+                            focusColor: Colors.transparent,
+                            initialValue: category,
+                            decoration: WorkfolioFormDesign.decoration(
+                              context,
+                              const InputDecoration(
+                                labelText: 'Specialty',
+                              ),
+                            ),
+                            items:
+                                [
+                                      'Graphic design',
+                                      'UI / UX design',
+                                      'Illustration',
+                                      'Motion design',
+                                      'Photography',
+                                      'Writing',
+                                      'Marketing',
+                                      'Development',
+                                      'Other',
+                                    ]
+                                    .map(
+                                      (value) => DropdownMenuItem(
+                                        value: value,
+                                        child: AppText(value),
+                                      ),
+                                    )
+                                    .toList(),
+                            onChanged: (value) {
+                              if (value != null) setState(() => category = value);
+                            },
                           ),
-                          items:
-                              [
-                                    'Graphic design',
-                                    'UI / UX design',
-                                    'Illustration',
-                                    'Motion design',
-                                    'Photography',
-                                    'Writing',
-                                    'Marketing',
-                                    'Development',
-                                    'Other',
-                                  ]
-                                  .map(
-                                    (value) => DropdownMenuItem(
-                                      value: value,
-                                      child: AppText(value),
-                                    ),
-                                  )
-                                  .toList(),
-                          onChanged: (value) {
-                            if (value != null) setState(() => category = value);
-                          },
                         ),
                         const SizedBox(height: 14),
                         _field(
@@ -326,22 +340,25 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
                         ),
                         _field('skills', 'Required skills'),
                         TextFormField(
+                          style: WorkfolioFormDesign.value(context),
                           key: const ValueKey('opportunity-price'),
                           controller: _fields['price'],
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
                           onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: appString(
-                              context,
-                              isProject
-                                  ? 'Total project fee (EGP) · Required'
-                                  : 'Salary (EGP) · Required',
+                          decoration: WorkfolioFormDesign.decoration(
+                            context,
+                            InputDecoration(
+                              labelText: appString(
+                                context,
+                                isProject
+                                    ? 'Total project fee (EGP) · Required'
+                                    : 'Salary (EGP) · Required',
+                              ),
+                              hintText: 'e.g. 5000',
+                              prefixText: 'EGP ',
                             ),
-                            hintText: 'e.g. 5000',
-                            prefixText: 'EGP ',
-                            border: const OutlineInputBorder(),
                           ),
                           validator: (value) =>
                               parseEgpMinor(value ?? '') == null
@@ -350,25 +367,33 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
                         ),
                         const SizedBox(height: 8),
                         if (!isProject) ...[
-                          DropdownButtonFormField<String>(
-                            initialValue: salaryPeriod,
-                            decoration: const InputDecoration(
-                              labelText: 'Salary period',
-                              border: OutlineInputBorder(),
+                          WorkfolioFormDesign.dropdown(
+                            context,
+                            DropdownButtonFormField<String>(
+                              style: WorkfolioFormDesign.value(context),
+                              isExpanded: true,
+                              focusColor: Colors.transparent,
+                              initialValue: salaryPeriod,
+                              decoration: WorkfolioFormDesign.decoration(
+                                context,
+                                const InputDecoration(
+                                  labelText: 'Salary period',
+                                ),
+                              ),
+                              items: ['Monthly', 'Hourly', 'Weekly', 'Yearly']
+                                  .map(
+                                    (value) => DropdownMenuItem(
+                                      value: value,
+                                      child: AppText(value),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() => salaryPeriod = value);
+                                }
+                              },
                             ),
-                            items: ['Monthly', 'Hourly', 'Weekly', 'Yearly']
-                                .map(
-                                  (value) => DropdownMenuItem(
-                                    value: value,
-                                    child: AppText(value),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() => salaryPeriod = value);
-                              }
-                            },
                           ),
                           const SizedBox(height: 14),
                         ],
@@ -464,6 +489,7 @@ class _OpportunityDialogState extends State<_OpportunityDialog> {
                 AppText(formError!, style: const TextStyle(color: orange)),
               const SizedBox(height: 10),
               FilledButton(
+                style: WorkfolioFormDesign.primaryAction(),
                 key: const ValueKey('publish-opportunity'),
                 onPressed:
                     saving ||
